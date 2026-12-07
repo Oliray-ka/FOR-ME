@@ -9,7 +9,7 @@
 - QML-модули, необходимые этому экрану: Caelestia plugin modules и M3Shapes.
 - KDE Plasma KPackage с ID `olios-caelestia.desktop`.
 - Небольшой IPC-адаптер для пустых media/notification snapshots, потому что Quickshell Caelestia в OliOS не устанавливается.
-- Google Sans Flex (в комплекте с upstream lockscreen). Для специальных Material Symbols Rounded и JetBrains Mono можно отдельно установить AUR-пакеты `ttf-material-symbols-variable` и `ttf-jetbrains-mono-nerd` после настройки `paru`; без них используется системный font fallback.
+- Google Sans Flex (в комплекте с upstream lockscreen). Для иконок и моноширинного текста пакет использует официальные Arch-пакеты `ttf-material-symbols-variable` и `ttf-jetbrains-mono-nerd` из Extra. Шрифт Rubik не требуется: в заголовках и карточках используется поставляемый upstream Google Sans Flex.
 
 **Не устанавливаются:** Caelestia Quickshell shell, панели, лаунчер, настройки Nexus, SDDM theme, автозапуск Quickshell и конфигурация всего рабочего стола.
 
@@ -67,7 +67,7 @@ kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
 - Погода и системные карточки используют Caelestia.Services QML plugin.
 - Авторизация остаётся на KDE ScreenLocker/PAM; собственная проверка пароля не реализуется.
 - Сборка требует Qt 6.9+ и сети для получения закреплённых исходников и M3Shapes.
-- Перед включением на основном ПК нужно проверить реальную блокировку/разблокировку в KDE Plasma 6. В CI проверяется сборка пакета, но не PAM-взаимодействие в графическом сеансе. Пакет не требует AUR: Rubik и Nerd Font не являются обязательными зависимостями.
+- Перед включением на основном ПК нужно проверить реальную блокировку/разблокировку в KDE Plasma 6. В CI проверяется сборка пакета, но не PAM-взаимодействие в графическом сеансе. Пакет не требует AUR и собирается только из официальных репозиториев Arch плюс закреплённые исходники Caelestia и M3Shapes.
 
 ## Upstream и лицензия
 
