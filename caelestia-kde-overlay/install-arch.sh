@@ -33,6 +33,8 @@ log "Устанавливаю OliOS Lock Screen overlay для встраива�
 download "caelestia-lockscreen-overlay/metadata.json" "$OVERLAY_DIR/metadata.json"
 download "caelestia-lockscreen-overlay/contents/lockscreen/LockScreenConfig.qml" "$OVERLAY_DIR/contents/lockscreen/LockScreenConfig.qml"
 download "caelestia-lockscreen-overlay/contents/lockscreen/components/ShellCall.qml" "$OVERLAY_DIR/contents/lockscreen/components/ShellCall.qml"
+download "caelestia-lockscreen-overlay/bin/olios-caelestia-shell-ipc" "/usr/bin/olios-caelestia-shell-ipc"
+chmod 755 /usr/bin/olios-caelestia-shell-ipc
 download "caelestia-kde-overlay/first-run.sh" "/usr/local/bin/olios-caelestia-first-run"
 chmod 755 /usr/local/bin/olios-caelestia-first-run
 
