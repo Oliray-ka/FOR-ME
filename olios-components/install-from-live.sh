@@ -8,6 +8,7 @@ TARGET_USER="${2:-}"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 MAYO_SCRIPT="$TARGET_ROOT/root/olios-install-mayonnaise.sh"
 LOCK_SCRIPT="$TARGET_ROOT/root/olios-install-caelestia-lockscreen.sh"
+KDE_SCRIPT="$TARGET_ROOT/root/olios-install-caelestia-kde.sh"
 FAILED=()
 
 die() { echo "[OliOS components] $*" >&2; exit 1; }
@@ -25,7 +26,7 @@ if [[ -n "$TARGET_USER" ]] && ! arch-chroot "$TARGET_ROOT" getent passwd "$TARGE
 fi
 
 cleanup() {
-    rm -f -- "$MAYO_SCRIPT" "$LOCK_SCRIPT"
+    rm -f -- "$MAYO_SCRIPT" "$LOCK_SCRIPT" "$KDE_SCRIPT"
 }
 trap cleanup EXIT
 
@@ -82,6 +83,30 @@ if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
     fi
 else
     log "Caelestia Lock Screen пропущен по настройке OLIOS_INSTALL_CAELESTIA_LOCKSCREEN."
+fi
+
+if [[ "${OLIOS_INSTALL_CAELESTIA_KDE:-1}" == "1" ]]; then
+    if [[ -z "$TARGET_USER" ]]; then
+        warn "Для Caelestia KDE нужен логин целевого пользователя: передай его вторым аргументом."
+        FAILED+=("Caelestia KDE: не задан пользователь")
+    elif install_component "Caelestia KDE (полная оболочка)" \
+        "caelestia-kde-overlay/install-arch.sh" \
+        "olios-install-caelestia-kde.sh"; then
+        log "Подготавливаю полный Caelestia KDE для первого графического входа..."
+        if arch-chroot "$TARGET_ROOT" env \
+            OLIOS_CAELESTIA_USER="$TARGET_USER" \
+            bash /root/olios-install-caelestia-kde.sh; then
+            log "Мастер полной Caelestia KDE подготовлен для первого входа $TARGET_USER."
+        else
+            warn "Не удалось подготовить Caelestia KDE; уже установленные компоненты остаются доступны."
+            FAILED+=("Caelestia KDE")
+        fi
+    else
+        warn "Не удалось загрузить модуль Caelestia KDE."
+        FAILED+=("Caelestia KDE: загрузка")
+    fi
+else
+    log "Полная Caelestia KDE пропущена по настройке OLIOS_INSTALL_CAELESTIA_KDE."
 fi
 
 if ((${#FAILED[@]})); then
