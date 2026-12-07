@@ -48,3 +48,6 @@ Upstream Mayonnaise распространяется под GPL-3.0. При ра
 4. прикладывает архив `mayonnaise-russian-linux-x86_64.tar.gz` и SHA256.
 
 **Статус:** сборка ещё не подтверждена успешным запуском CI. Словарь покрывает известные строки интерфейса; новые или не внесённые в словарь строки могут остаться английскими. Не называем её полной локализацией, пока не проверим все приложения.
+
+
+CI note: SDL3 is built from source in the workflow because Ubuntu 24.04 does not provide `libsdl3-dev` in its standard repositories.
