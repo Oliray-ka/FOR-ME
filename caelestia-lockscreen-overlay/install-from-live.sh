@@ -2,8 +2,8 @@
 # Install the standalone lock screen into an Arch target mounted at /mnt.
 set -Eeuo pipefail
 
-TARGET_ROOT="@{1:-/mnt}"
-TARGET_USER="@{2:-}"
+TARGET_ROOT="${1:-/mnt}"
+TARGET_USER="${2:-}"
 INSTALLER_URL="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/caelestia-lockscreen-overlay/install-arch.sh"
 TARGET_SCRIPT="$TARGET_ROOT/root/olios-install-caelestia-lockscreen.sh"
 
@@ -25,7 +25,7 @@ echo "[OliOS] Собираю отдельный KDE lockscreen-пакет вну
 arch-chroot "$TARGET_ROOT" env \
     OLIOS_CAELESTIA_AUTO=1 \
     OLIOS_LOCKSCREEN_USER="$TARGET_USER" \
-    OLIOS_CAELESTIA_JOBS="\${OLIOS_CAELESTIA_JOBS:-2}" \
+    OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
     bash /root/olios-install-caelestia-lockscreen.sh
 
 echo "[OliOS] Caelestia Lock Screen установлен."
