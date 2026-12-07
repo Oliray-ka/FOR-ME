@@ -71,7 +71,7 @@ python3 "$OVERLAY/tools/translate-source.py" "$WORK/upstream"
 
 log "Готовлю исходный архив для сборки Arch-пакета"
 mkdir -p "$WORK/pkg"
-tar -czf "$WORK/pkg/mayonnaise-src.tar.gz" -C "$WORK" upstream
+tar -czf "$WORK/pkg/mayonnaise-src.tar.gz" --exclude="upstream/.git" -C "$WORK" upstream
 
 cat > "$WORK/pkg/PKGBUILD" <<'PKG'
 pkgname=mayonnaise-russian
@@ -112,7 +112,7 @@ PKG
 
 log "Собираю пакет от отдельного непривилегированного пользователя"
 id "$BUILD_USER" >/dev/null 2>&1 && die "Временный пользователь $BUILD_USER уже существует."
-useradd --system --create-home --home-dir "$WORK/home" --shell /bin/bash "$BUILD_USER"
+useradd --system --user-group --create-home --home-dir "$WORK/home" --shell /bin/bash "$BUILD_USER"
 BUILD_USER_CREATED=1
 chown -R "$BUILD_USER:$BUILD_USER" "$WORK"
 runuser -u "$BUILD_USER" -- env HOME="$WORK/home" MAYONNAISE_JOBS="$JOBS" \
