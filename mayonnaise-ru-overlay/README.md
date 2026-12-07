@@ -1,53 +1,53 @@
-# Mayonnaise — Russian localization overlay
+# Mayonnaise — Russian localization for Arch Linux / OliOS
 
 Русский слой локализации для upstream-проекта [egely1337/mayonnaise](https://github.com/egely1337/mayonnaise).
 
-Это не форк и не готовый бинарный пакет: overlay добавляет локализационный helper, словарь русских строк и патчер, который подключает перевод к общим UI-виджетам и названиям приложений.
+Скрипты не скачивают готовый чужой бинарник: они берут закреплённую ревизию исходников, встраивают перевод в исходники приложений, собирают комплект под Arch Linux и устанавливают его как обычный пакет pacman.
 
-## Применение
+## Установка во время установки OliOS из обычного Arch ISO
 
-```bash
-git clone https://github.com/egely1337/mayonnaise.git
-cd mayonnaise
-python3 ../FOR-ME/mayonnaise-ru-overlay/tools/apply-russian.py .
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j2
-```
-
-Запуск с русским языком:
+После установки базовой системы в `/mnt` (то есть после `pacstrap`, настройки `/mnt/etc` и до перезагрузки) запусти из live-системы Arch:
 
 ```bash
-LANG=ru_RU.UTF-8 ./build/applications/finder/finder
+curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/mayonnaise-ru-overlay/install-from-live.sh \
+  -o /tmp/install-mayonnaise-from-live.sh
+bash /tmp/install-mayonnaise-from-live.sh /mnt
 ```
 
-Для принудительного выбора языка:
-- `MAYO_LANGUAGE=ru` — русский;
-- `MAYO_LANGUAGE=en` — оригинальные английские строки.
+Скрипт спросит, устанавливать ли Mayonnaise. При согласии он загрузит второй скрипт внутрь целевой системы, выполнит его через `arch-chroot /mnt`, соберёт Arch-пакет `mayonnaise-russian` и установит его через `pacman -U`.
 
-Без переменной `MAYO_LANGUAGE` язык определяется по `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` и `LANG`.
+Для автоматического вызова из основного `install.sh`:
 
-## Состав
+```bash
+OLIOS_MAYONNAISE_AUTO=1 MAYONNAISE_JOBS=2 \
+  bash /tmp/install-mayonnaise-from-live.sh /mnt
+```
 
-- `include/mayonnaise/i18n.hpp` — интерфейс переводчика;
-- `src/core/i18n.cpp` — словарь и выбор языка;
-- `tools/apply-russian.py` — подключение overlay к чистому checkout.
+Если пользователь выбрал Mayonnaise в основном установщике, передавай `OLIOS_MAYONNAISE_AUTO=1`. Если сборка тяжёлая для машины, поставь `MAYONNAISE_JOBS=1`; по умолчанию используется два параллельных задания.
 
-Это начальный community-перевод: новые или отсутствующие в словаре строки остаются на английском. Полная сборка upstream-приложений должна быть проверена отдельно.
+## Установка в уже установленном Arch Linux
 
-Upstream Mayonnaise распространяется под GPL-3.0. При распространении модифицированной сборки сохраняйте оригинальные лицензии и уведомления.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/mayonnaise-ru-overlay/install-arch.sh \
+  -o /tmp/install-mayonnaise-russian.sh
+sudo bash /tmp/install-mayonnaise-russian.sh
+```
 
+## Что устанавливается
 
-## Сборка готовой Linux-версии
+Один пакет `mayonnaise-russian`, включающий все upstream-приложения: Finder, Terminal, Task Manager, Photos, Video Player, System Settings, Calculator и Music. Оригинальные KDE-приложения не удаляются и ассоциации файлов не меняются.
 
-В репозитории есть скрипт `tools/translate-source.py`: он заменяет известные английские UI-строки прямо в исходных `.cpp/.hpp` файлах, а не только переводит отдельные виджеты во время запуска.
+Сборка использует официальные пакеты Arch Linux, не требует AUR. Исходники Mayonnaise фиксированы на ревизии `9eccbfe2f4411ea8766305ef76eaa23afdd112be`.
 
-Для автоматической сборки откройте **Actions → Build Mayonnaise Russian → Run workflow**. Workflow:
-1. загружает закреплённую ревизию upstream Mayonnaise;
-2. применяет локализационный слой и заменяет известные строки на русский;
-3. собирает приложения в Release;
-4. прикладывает архив `mayonnaise-russian-linux-x86_64.tar.gz` и SHA256.
+## Файлы
 
-**Статус:** сборка ещё не подтверждена успешным запуском CI. Словарь покрывает известные строки интерфейса; новые или не внесённые в словарь строки могут остаться английскими. Не называем её полной локализацией, пока не проверим все приложения.
+- `tools/apply-russian.py` — добавляет слой локализации и подключает его к общим UI-виджетам;
+- `tools/translate-source.py` — заменяет известные английские надписи непосредственно в исходниках и добавляет русские поля в desktop-файлы;
+- `install-arch.sh` — сборка и установка pacman-пакета в Arch Linux;
+- `install-from-live.sh` — вызов установки из Arch ISO в установленную систему под `/mnt`.
 
+## Текущие ограничения
 
-CI note: SDL3 is built from source in the workflow because Ubuntu 24.04 does not provide `libsdl3-dev` in its standard repositories.
+Это начальный перевод сообщества, а не официальная локализация upstream. Строки, которых нет в словаре, могут остаться английскими. Сборку и все приложения нужно проверить на реальной системе перед тем, как менять приложения по умолчанию.
+
+Upstream Mayonnaise распространяется под GPL-3.0; при распространении модифицированной сборки сохраняй оригинальные лицензии и уведомления. Inter font license также включается в пакет.
