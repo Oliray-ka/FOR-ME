@@ -29,7 +29,8 @@ bash /tmp/olios-install-components.sh /mnt oli
 По умолчанию:
 
 - русифицированный Mayonnaise как pacman-пакет;
-- standalone Caelestia KDE Lock Screen как pacman-пакет.
+- standalone Caelestia KDE Lock Screen как pacman-пакет;
+- подготовка полной Caelestia KDE: на первом графическом входе пользователя откроется официальный мастер установки оболочки.
 
 Специальные шрифты Material Symbols Rounded и JetBrains Mono Nerd можно поставить отдельным пользовательским AUR-шагом после создания пользователя и настройки `paru`; они не блокируют установку базового lockscreen-пакета.
 
@@ -46,6 +47,9 @@ bash /tmp/olios-install-components.sh /mnt oli
 ## Важные требования
 
 - Интернет должен быть доступен в Live-среде и внутри `arch-chroot`.
-- KDE Plasma 6 должна быть установлена до Caelestia Lock Screen.
+- KDE Plasma 6 и Wayland должны быть установлены до Caelestia. Полная оболочка запускается только после первого входа в графический сеанс: её upstream setup настраивает пользовательские службы и рабочий стол, поэтому не запускается из chroot.
 - Этот набор не форматирует, не переразмечает и не монтирует диски.
 - Здесь нет главного `install.sh`; этот модуль подключается к нему после установки базовой системы.
+
+
+Полная интеграция описана в [`caelestia-kde-overlay`](../caelestia-kde-overlay/README.md). На первом входе используется закреплённая версия upstream Caelestia KDE; мастер работает от обычного пользователя, использует AUR через `yay` и может запросить sudo. В мастере нужно проверить выбор дополнительных KDE-приложений и SDDM-темы. rEFInd остаётся загрузчиком OliOS.
