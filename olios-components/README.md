@@ -31,6 +31,8 @@ bash /tmp/olios-install-components.sh /mnt oli
 - русифицированный Mayonnaise как pacman-пакет;
 - standalone Caelestia KDE Lock Screen как pacman-пакет.
 
+Специальные шрифты Material Symbols Rounded и JetBrains Mono Nerd можно поставить отдельным пользовательским AUR-шагом после создания пользователя и настройки `paru`; они не блокируют установку базового lockscreen-пакета.
+
 Можно отключить этапы переменными:
 
 ```bash
