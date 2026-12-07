@@ -53,7 +53,7 @@ pacman -S --needed --noconfirm \
     qt6-base qt6-declarative qt6-wayland qt6-shadertools qt6-5compat qt6-tools qt6-svg \
     kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem networkmanager-qt pulseaudio-qt \
     libpipewire aubio libqalculate lm_sensors libx11 protobuf openssl libpulse \
-    plasma-workspace libplasma kirigami kwin python fontconfig \
+    plasma-workspace plasma-desktop plasma5support libplasma kirigami kwin python fontconfig \
      ttf-jetbrains-mono-nerd ttf-material-symbols-variable
 
 log "Загружаю закреплённую ревизию Caelestia KDE"
