@@ -86,7 +86,7 @@ pkgrel=1
 pkgdesc='Standalone Caelestia KDE lock screen package for OliOS'
 arch=('x86_64')
 url='https://github.com/caelestia-kde/caelestia'
-license=('GPL-3.0-or-later')
+license=('GPL-3.0-or-later' 'OFL-1.1')
 depends=(
   'plasma-workspace' 'plasma-desktop' 'kscreenlocker' 'libplasma' 'plasma5support' 'kirigami' 'kwin'
   'qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'qt6-5compat'
