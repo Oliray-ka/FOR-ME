@@ -94,7 +94,7 @@ depends=(
   'networkmanager-qt' 'pulseaudio-qt' 'libpipewire' 'libpulse' 'aubio'
   'libqalculate' 'lm_sensors' 'libx11' 'protobuf' 'openssl'
   'python' 'fontconfig'
-  '' 'ttf-jetbrains-mono-nerd' 'ttf-material-symbols-variable'
+  'ttf-jetbrains-mono-nerd' 'ttf-material-symbols-variable'
 )
 makedepends=(
   'base-devel' 'cmake' 'ninja' 'pkgconf' 'extra-cmake-modules'
