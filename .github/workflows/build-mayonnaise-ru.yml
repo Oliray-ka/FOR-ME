@@ -1,4 +1,4 @@
-name: Build Mayonnaise Russian
+name: Build Mayonnaise Russian (Arch package)
 
 on:
   workflow_dispatch:
@@ -12,50 +12,31 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout FOR-ME
         uses: actions/checkout@v4
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config git \
-            libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
-            libxinerama-dev libxss-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \
-            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev \
-            libglib2.0-dev libgtk-3-dev libadwaita-1-dev libavformat-dev libavcodec-dev \
-            libswscale-dev libswresample-dev libfreetype-dev libfontconfig1-dev \
-            libvulkan-dev libdrm-dev libgbm-dev
-      - name: Build and install SDL3
-        run: |
-          git clone --depth 1 --branch release-3.2.10 https://github.com/libsdl-org/SDL.git sdl3
-          cmake -S sdl3 -B sdl3/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DSDL_TEST=OFF -DSDL_EXAMPLES=OFF -DSDL_SHARED=ON -DSDL_STATIC=OFF
-          sudo cmake --build sdl3/build --parallel 2
-          sudo cmake --install sdl3/build
-          sudo ldconfig
-      - name: Checkout pinned upstream Mayonnaise
-        run: |
-          git clone https://github.com/egely1337/mayonnaise.git upstream
-          cd upstream
-          git checkout 9eccbfe2f4411ea8766305ef76eaa23afdd112be
-      - name: Apply Russian localization
-        run: |
-          python3 mayonnaise-ru-overlay/tools/apply-russian.py upstream
-          python3 mayonnaise-ru-overlay/tools/translate-source.py upstream
-      - name: Configure and build
-        run: |
-          cmake -S upstream -B upstream/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local
-          cmake --build upstream/build --parallel 2
-      - name: Package build output
+
+      - name: Build native Arch package in official Arch container
         run: |
           mkdir -p dist
-          tar -czf dist/mayonnaise-russian-linux-x86_64.tar.gz -C upstream/build applications
-          sha256sum dist/mayonnaise-russian-linux-x86_64.tar.gz > dist/SHA256SUMS
-      - name: Upload Russian build
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            -e OLIOS_MAYONNAISE_AUTO=1 \
+            -e MAYONNAISE_JOBS=2 \
+            archlinux:base-devel \
+            bash -lc '
+              bash mayonnaise-ru-overlay/install-arch.sh
+              mkdir -p /workspace/dist
+              cp /var/cache/olios/mayonnaise-russian-*.pkg.tar.zst /workspace/dist/
+            '
+          sha256sum dist/*.pkg.tar.zst > dist/SHA256SUMS
+
+      - name: Upload Arch package
         uses: actions/upload-artifact@v4
         with:
-          name: mayonnaise-russian-linux-x86_64
+          name: mayonnaise-russian-arch-x86_64
           path: dist/*
           if-no-files-found: error
           retention-days: 30
