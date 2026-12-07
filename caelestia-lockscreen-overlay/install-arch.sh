@@ -148,6 +148,8 @@ package() {
     "$pkgdir/usr/share/fonts/TTF/OliOS/GoogleSansFlex.ttf"
   install -Dm644 "$srcdir/caelestia/LICENSE" \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/caelestia/shell/assets/google-sans-flex/LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/GoogleSansFlex-LICENSE"
 
   # M3Shapes headers/CMake export are build artifacts, not runtime lock-screen files.
   rm -rf "$pkgdir/usr/include/m3shapes" "$pkgdir/usr/lib/cmake/M3Shapes"
