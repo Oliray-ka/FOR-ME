@@ -53,8 +53,8 @@ pacman -S --needed --noconfirm \
     qt6-base qt6-declarative qt6-wayland qt6-shadertools qt6-5compat qt6-tools qt6-svg \
     kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem networkmanager-qt pulseaudio-qt \
     libpipewire aubio libqalculate lm_sensors libx11 protobuf openssl libpulse \
-    plasma-workspace plasma-framework kirigami kwin python fontconfig \
-    ttf-rubik-vf ttf-jetbrains-mono-nerd ttf-material-symbols-variable
+    plasma-workspace libplasma kirigami kwin python fontconfig \
+     ttf-jetbrains-mono-nerd ttf-material-symbols-variable
 
 log "Загружаю закреплённую ревизию Caelestia KDE"
 mkdir -p "$WORK/caelestia"
@@ -88,13 +88,13 @@ arch=('x86_64')
 url='https://github.com/caelestia-kde/caelestia'
 license=('GPL-3.0-or-later')
 depends=(
-  'plasma-workspace' 'plasma-framework' 'kirigami' 'kwin'
+  'plasma-workspace' 'plasma-desktop' 'kscreenlocker' 'libplasma' 'plasma5support' 'kirigami' 'kwin'
   'qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'qt6-5compat'
   'kglobalaccel' 'kguiaddons' 'kcoreaddons' 'kconfig' 'kwindowsystem'
   'networkmanager-qt' 'pulseaudio-qt' 'libpipewire' 'libpulse' 'aubio'
   'libqalculate' 'lm_sensors' 'libx11' 'protobuf' 'openssl'
   'python' 'fontconfig'
-  'ttf-rubik-vf' 'ttf-jetbrains-mono-nerd' 'ttf-material-symbols-variable'
+  '' 'ttf-jetbrains-mono-nerd' 'ttf-material-symbols-variable'
 )
 makedepends=(
   'base-devel' 'cmake' 'ninja' 'pkgconf' 'extra-cmake-modules'
