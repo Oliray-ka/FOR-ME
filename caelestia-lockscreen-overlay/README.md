@@ -1,6 +1,6 @@
 # OliOS Caelestia KDE Lock Screen
 
-Отдельный пакет экрана блокировки Caelestia KDE для приватной сборки OliOS.
+OliOS-адаптация экрана блокировки Caelestia KDE. Может устанавливаться отдельно как fallback или встраиваться в полную Caelestia KDE.
 
 ## Что именно устанавливается
 
@@ -11,7 +11,7 @@
 - Небольшой IPC-адаптер для пустых media/notification snapshots, потому что Quickshell Caelestia в OliOS не устанавливается.
 - Google Sans Flex (в комплекте с upstream lockscreen). Для иконок и моноширинного текста пакет использует официальные Arch-пакеты `ttf-material-symbols-variable` и `ttf-jetbrains-mono-nerd` из Extra. Шрифт Rubik не требуется: в заголовках и карточках используется поставляемый upstream Google Sans Flex.
 
-**Не устанавливаются:** Caelestia Quickshell shell, панели, лаунчер, настройки Nexus, SDDM theme, автозапуск Quickshell и конфигурация всего рабочего стола.
+При отдельной установке **не устанавливаются:** Caelestia Quickshell shell, панели, лаунчер, настройки Nexus, SDDM theme, автозапуск Quickshell и конфигурация всего рабочего стола. Для полной оболочки используется отдельный модуль [`caelestia-kde-overlay`](../caelestia-kde-overlay/README.md); он встраивает эти же файлы локскрина в upstream-пакет `caelestia.desktop`.
 
 Сборка CMake явно ограничена `ENABLE_MODULES=plugin;m3shapes`. Это собирает QML/C++ runtime-модули, которые использует lockscreen, но не основной Caelestia shell.
 
@@ -74,3 +74,4 @@ kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
 - Проект: https://github.com/caelestia-kde/caelestia
 - Закреплённая ревизия: https://github.com/caelestia-kde/caelestia/commit/b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259
 - Лицензия исходного lockscreen и адаптированных QML-компонентов: GPL-3.0-or-later. При распространении сохраняются исходные уведомления и лицензия.
+\n\nПолная интеграция OliOS теперь подготавливает полную Caelestia KDE для первого графического входа. В этом сценарии локскрин из overlay становится частью пакета `caelestia.desktop`; отдельный пакет `olios-caelestia.desktop` остаётся самостоятельным вариантом/fallback.\n
