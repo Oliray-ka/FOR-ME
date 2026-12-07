@@ -27,6 +27,7 @@ jobs:
             -e MAYONNAISE_JOBS=2 \
             archlinux:base-devel \
             bash -lc '
+              pacman -Syu --noconfirm
               bash mayonnaise-ru-overlay/install-arch.sh
               mkdir -p /workspace/dist
               cp /var/cache/olios/mayonnaise-russian-*.pkg.tar.zst /workspace/dist/
