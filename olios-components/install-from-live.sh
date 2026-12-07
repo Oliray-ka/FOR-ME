@@ -3,8 +3,8 @@
 # Run after the target Arch system, KDE Plasma and the first user exist under /mnt.
 set -Eeuo pipefail
 
-TARGET_ROOT="@{1:-/mnt}"
-TARGET_USER="@{2:-}"
+TARGET_ROOT="${1:-/mnt}"
+TARGET_USER="${2:-}"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 
 die() { echo "[OliOS components] $*" >&2; exit 1; }
@@ -27,20 +27,20 @@ install_component() {
     chmod 700 "$TARGET_ROOT/root/$target_script"
 }
 
-if [[ "@{OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
+if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
     install_component "Mayonnaise RU" \
         "mayonnaise-ru-overlay/install-arch.sh" \
         "olios-install-mayonnaise.sh"
     log "Собираю и устанавливаю Mayonnaise RU..."
     arch-chroot "$TARGET_ROOT" env \
         OLIOS_MAYONNAISE_AUTO=1 \
-        MAYONNAISE_JOBS="\${MAYONNAISE_JOBS:-2}" \
+        MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
         bash /root/olios-install-mayonnaise.sh
 else
     log "Mayonnaise пропущена по настройке OLIOS_INSTALL_MAYONNAISE."
 fi
 
-if [[ "@{OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
+if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
     install_component "Caelestia Lock Screen" \
         "caelestia-lockscreen-overlay/install-arch.sh" \
         "olios-install-caelestia-lockscreen.sh"
@@ -48,7 +48,7 @@ if [[ "@{OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
     arch-chroot "$TARGET_ROOT" env \
         OLIOS_CAELESTIA_AUTO=1 \
         OLIOS_LOCKSCREEN_USER="$TARGET_USER" \
-        OLIOS_CAELESTIA_JOBS="\${OLIOS_CAELESTIA_JOBS:-2}" \
+        OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
         bash /root/olios-install-caelestia-lockscreen.sh
 else
     log "Caelestia Lock Screen пропущен по настройке OLIOS_INSTALL_CAELESTIA_LOCKSCREEN."
