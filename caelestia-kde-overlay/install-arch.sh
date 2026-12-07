@@ -21,7 +21,7 @@ mkdir -p /var/log "$OVERLAY_DIR"
 exec > >(tee -a "$LOG") 2>&1
 
 log "Устанавливаю только инструменты для первого запуска; полный набор зависимостей установит upstream setup."
-pacman -S --needed --noconfirm git curl konsole base-devel cmake ninja pkgconf extra-cmake-modules
+pacman -S --needed --noconfirm git curl sudo konsole base-devel cmake ninja pkgconf extra-cmake-modules
 
 download() {
     local path="$1" destination="$2"
