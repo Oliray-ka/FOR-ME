@@ -6,9 +6,9 @@ set -Eeuo pipefail
 REPO_OVERLAY="https://github.com/Oliray-ka/FOR-ME.git"
 UPSTREAM_REPO="https://github.com/caelestia-kde/caelestia.git"
 UPSTREAM_REV="b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259"
-JOBS="@{OLIOS_CAELESTIA_JOBS:-2}"
-TARGET_USER="@{OLIOS_LOCKSCREEN_USER:-}"
-WORK="@{OLIOS_CAELESTIA_WORKDIR:-/var/tmp/olios-caelestia-$$}"
+JOBS="${OLIOS_CAELESTIA_JOBS:-2}"
+TARGET_USER="${OLIOS_LOCKSCREEN_USER:-}"
+WORK="${OLIOS_CAELESTIA_WORKDIR:-/var/tmp/olios-caelestia-$$}"
 BUILD_USER="olios-lock-build-$$"
 LOG="/var/log/olios-caelestia-lockscreen-install.log"
 BUILD_USER_CREATED=0
@@ -35,10 +35,10 @@ trap cleanup EXIT
 command -v pacman >/dev/null || die "pacman не найден."
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "OLIOS_CAELESTIA_JOBS должен быть положительным числом."
 
-if [[ "@{OLIOS_CAELESTIA_AUTO:-0}" != "1" ]]; then
+if [[ "${OLIOS_CAELESTIA_AUTO:-0}" != "1" ]]; then
     [[ -t 0 ]] || die "Нет интерактивного терминала. Передай OLIOS_CAELESTIA_AUTO=1 из основного установщика."
     read -r -p "Собрать и установить Caelestia Lock Screen для OliOS? [Y/n] " answer
-    case "\${answer,,}" in
+    case "${answer,,}" in
         n|no|н|нет) log "Установка пропущена."; exit 0 ;;
     esac
 fi
@@ -129,7 +129,7 @@ build() {
     -DINSTALL_DATADIR=share/caelestia \
     -DINSTALL_QMLDIR=lib/qt6/qml \
     -DCAELESTIA_PACKAGE=OFF
-  cmake --build "$srcdir/build" --parallel "\${OLIOS_CAELESTIA_JOBS:-2}"
+  cmake --build "$srcdir/build" --parallel "${OLIOS_CAELESTIA_JOBS:-2}"
 }
 
 package() {
@@ -159,8 +159,6 @@ package() {
 }
 PKG
 
-# Guard against an accidental invisible character in a generated CMake option.
-sed -i 's/-DCAE‌LESTIA_PACKAGE=OFF/-DCAE‌LESTIA_PACKAGE=OFF/' "$WORK/pkg/PKGBUILD"
 
 log "Собираю пакет от отдельного непривилегированного пользователя"
 id "$BUILD_USER" >/dev/null 2>&1 && die "Временный пользователь $BUILD_USER уже существует."
@@ -173,7 +171,7 @@ runuser -u "$BUILD_USER" -- env HOME="$WORK/home" OLIOS_CAELESTIA_JOBS="$JOBS" \
 shopt -s nullglob
 packages=("$WORK/pkg"/olios-caelestia-lockscreen-*.pkg.tar.zst)
 selected_package=""
-for candidate in "\${packages[@]}"; do
+for candidate in "${packages[@]}"; do
     case "$(basename "$candidate")" in
         *-debug-*) continue ;;
     esac
