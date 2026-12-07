@@ -4,7 +4,7 @@
     "KPlugin": {
         "Id": "olios-caelestia.desktop",
         "Name": "OliOS Caelestia Lock Screen",
-        "Description": "Caelestia KDE lock screen packaged for OliOS without installing the Caelestia desktop shell.",
+        "Description": "OliOS-adapted Caelestia KDE lock screen for standalone use or full-shell integration.",
         "Authors": [
             {
                 "Name": "Caelestia KDE contributors",
