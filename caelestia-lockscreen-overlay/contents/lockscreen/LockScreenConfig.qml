@@ -3,9 +3,9 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property string fontHeading: "Rubik"
-    readonly property string fontBody: "Rubik"
-    readonly property string fontMono: "JetBrainsMono Nerd Font, monospace"
+    readonly property string fontHeading: "Google Sans Flex"
+    readonly property string fontBody: "Google Sans Flex"
+    readonly property string fontMono: "monospace"
     readonly property string fontIcon: "Material Symbols Rounded"
     readonly property string fontMetrics: "Google Sans Flex"
 
