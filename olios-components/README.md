@@ -1,0 +1,49 @@
+# OliOS install-time desktop components
+
+Единая точка входа для установки дополнительных компонентов после развёртывания базовой Arch-системы в `/mnt`.
+
+## Порядок вызова
+
+Основной `install.sh` OliOS должен:
+
+1. Установить Arch Linux и все основные пакеты в целевой root.
+2. Установить KDE Plasma 6, Wayland и пользовательские системные зависимости.
+3. Создать первого пользователя.
+4. Смонтировать целевой root в `/mnt`.
+5. Вызвать этот модуль до перезагрузки.
+
+Пример из официальной Arch Live-среды:
+
+```bash
+curl -fsSL \
+  https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/olios-components/install-from-live.sh \
+  -o /tmp/olios-install-components.sh
+
+bash /tmp/olios-install-components.sh /mnt oli
+```
+
+Здесь `oli` — логин, созданный основным установщиком. Скрипт проверяет, что пользователь существует в целевой системе.
+
+## Что устанавливается
+
+По умолчанию:
+
+- русифицированный Mayonnaise как pacman-пакет;
+- standalone Caelestia KDE Lock Screen как pacman-пакет.
+
+Можно отключить этапы переменными:
+
+```bash
+OLIOS_INSTALL_MAYONNAISE=0 \
+OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=1 \
+bash /tmp/olios-install-components.sh /mnt oli
+```
+
+Параллельность сборки настраивается через `MAYONNAISE_JOBS` и `OLIOS_CAELESTIA_JOBS`.
+
+## Важные требования
+
+- Интернет должен быть доступен в Live-среде и внутри `arch-chroot`.
+- KDE Plasma 6 должна быть установлена до Caelestia Lock Screen.
+- Этот набор не форматирует, не переразмечает и не монтирует диски.
+- Здесь нет главного `install.sh`; этот модуль подключается к нему после установки базовой системы.

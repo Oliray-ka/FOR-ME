@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "X-Plasma-APIVersion": "2",
+    "KPlugin": {
+        "Id": "olios-caelestia.desktop",
+        "Name": "OliOS Caelestia Lock Screen",
+        "Description": "Caelestia KDE lock screen packaged for OliOS without installing the Caelestia desktop shell.",
+        "Authors": [
+            {
+                "Name": "Caelestia KDE contributors",
+                "Email": "https://github.com/caelestia-kde/caelestia"
+            }
+        ],
+        "License": "GPL-3.0-or-later",
+        "Version": "2.7.6-olios1"
+    }
+}

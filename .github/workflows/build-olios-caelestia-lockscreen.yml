@@ -1,0 +1,48 @@
+name: Build OliOS Caelestia Lock Screen (Arch)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "caelestia-lockscreen-overlay/**"
+      - ".github/workflows/build-olios-caelestia-lockscreen.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout FOR-ME
+        uses: actions/checkout@v4
+
+      - name: Build and install the standalone lockscreen package in official Arch
+        run: |
+          mkdir -p dist
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            -e OLIOS_CAELESTIA_AUTO=1 \
+            -e OLIOS_CAELESTIA_JOBS=2 \
+            archlinux:base-devel \
+            bash -lc '
+              pacman -Syu --noconfirm
+              bash caelestia-lockscreen-overlay/install-arch.sh
+              mkdir -p /workspace/dist
+              cp /var/cache/olios/olios-caelestia-lockscreen-*.pkg.tar.zst /workspace/dist/
+              pacman -Q olios-caelestia-lockscreen
+              test -f /usr/share/plasma/shells/olios-caelestia.desktop/contents/lockscreen/LockScreenUi.qml
+              test -f /usr/lib/qt6/qml/Caelestia/Services/qmldir
+              test -f /usr/lib/qt6/qml/M3Shapes/qmldir
+              test ! -e /usr/share/caelestia/shell/shell.qml
+            '
+          sha256sum dist/*.pkg.tar.zst > dist/SHA256SUMS
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: olios-caelestia-lockscreen-arch-x86_64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30

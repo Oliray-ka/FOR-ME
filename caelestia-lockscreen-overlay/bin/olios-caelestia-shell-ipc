@@ -1,0 +1,17 @@
+#!/bin/sh
+# Minimal IPC responder for the standalone OliOS Caelestia lock screen.
+# The full Caelestia shell is intentionally not installed in OliOS.
+[ "${1:-}" = "call" ] || exit 0
+shift
+
+case "$*" in
+    "notifs list")
+        printf '%s\n' '{"quiet":false,"items":[]}'
+        ;;
+    "mpris status")
+        printf '%s\n' '{}'
+        ;;
+    *)
+        printf '%s\n' '{}'
+        ;;
+esac
