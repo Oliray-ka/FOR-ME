@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-USER_NAME="@{1:-}"
+USER_NAME="${1:-}"
 [[ -n "$USER_NAME" ]] || { echo "Usage: $0 <existing-non-root-user>" >&2; exit 2; }
 [[ "$EUID" -eq 0 ]] || { echo "Run this helper as root." >&2; exit 1; }
 
