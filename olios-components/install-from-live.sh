@@ -32,7 +32,7 @@ trap cleanup EXIT
 install_component() {
     local name="$1" path="$2" target_script="$3"
     log "Загружаю модуль $name..."
-    curl -fsSL --retry 3 --retry-delay 2 "$REPO_RAW/$path" -o "$TARGET_ROOT/root/$target_script"
+    curl -fsSL --retry 3 --retry-delay 2 "$REPO_RAW/$path" -o "$TARGET_ROOT/root/$target_script" || return 1
     chmod 700 "$TARGET_ROOT/root/$target_script"
 }
 
@@ -84,7 +84,7 @@ else
     log "Caelestia Lock Screen пропущен по настройке OLIOS_INSTALL_CAELESTIA_LOCKSCREEN."
 fi
 
-if (("${#FAILED[@]}")); then
+if ((${#FAILED[@]})); then
     warn "Не удалось установить необязательные компоненты: ${FAILED[*]}"
     warn "Продолжай установку OliOS; для повторной попытки используй этот модуль после загрузки в систему."
     exit 1
