@@ -63,7 +63,11 @@ jobs:
               grep -Fq "TARGET_SIZE_BYTES >= 75*1024*1024*1024" install.sh
               grep -Fq "default_selection OliOS" install.sh
               grep -Fq "systemctl disable iwd.service" install.sh
+              grep -Fq "wifi.iwd.autoconnect=false" install.sh
               grep -Fq "IWD_PROFILES=" install.sh
+              grep -Fq "EFIVARS_OPTIONS=" install.sh
+              grep -Fq "efibootmgr -v >/tmp/olios-efiboot-preflight.txt" install.sh
+              grep -Fq "ext4_x64.efi" install.sh
               grep -Fq "CAELESTIA_BUILD_JOBS=" caelestia-kde-overlay/first-run.sh
               grep -Fq "MAKEFLAGS=" caelestia-kde-overlay/first-run.sh
 
@@ -82,7 +86,11 @@ jobs:
               source <(sed -n "/^PACKAGES=(/,/^)/p" install.sh)
               pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" >/tmp/olios-package-plan.txt
               test -s /tmp/olios-package-plan.txt
-              echo "Resolved $(wc -l </tmp/olios-package-plan.txt) OliOS target packages."
+              pacman -Sw --needed --noconfirm refind
+              refind_pkg="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name "refind-*.pkg.tar.*" -printf "%T@ %p\\n" | sort -nr | head -n1 | cut -d" " -f2-)"
+              test -n "$refind_pkg"
+              bsdtar -tf "$refind_pkg" | grep -Fq "usr/share/refind/drivers_x64/ext4_x64.efi"
+              echo "Resolved $(wc -l </tmp/olios-package-plan.txt) OliOS target packages and checked rEFInd ext4 driver."
 
               echo "OliOS installer syntax, safety and package-resolution checks passed."
             '
