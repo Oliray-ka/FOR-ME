@@ -453,7 +453,8 @@ systemctl disable plasmalogin.service >/dev/null 2>&1 || true
 systemctl enable sddm.service
 systemctl disable plasmalogin.service >/dev/null 2>&1 || true
 systemctl enable NetworkManager.service
-systemctl enable iwd.service
+# NetworkManager manages its iwd backend itself; do not enable iwd.service separately.
+systemctl disable iwd.service >/dev/null 2>&1 || true
 systemctl enable bluetooth.service
 systemctl enable cups.service
 systemctl enable avahi-daemon.service
