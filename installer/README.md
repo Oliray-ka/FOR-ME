@@ -20,7 +20,7 @@ curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/insta
 - Создаёт ext4 только на выбранном разделе OliOS с совместимым профилем функций для read-only ext4-драйвера rEFInd; таблица разделов и остальные разделы не меняются.
 - Подключает существующий Windows EFI System Partition как `/efi`, не форматирует его.
 - Устанавливает Intel microcode, Mesa/RADV и 32-битные Vulkan/Mesa-библиотеки для RX 580.
-- Настраивает NetworkManager, SDDM, PipeWire, Bluetooth, печать, русскую локаль и выбор часового пояса (Europe/Moscow по умолчанию).
+- Настраивает NetworkManager с iwd-backend, переносит Wi-Fi-профили из Live (если они были созданы), SDDM, PipeWire, Bluetooth, печать, русскую локаль и выбор часового пояса (Europe/Moscow по умолчанию).
 - Настраивает Flathub.
 - Устанавливает rEFInd и закреплённую тему rEFInd Glassy. Ядро и initramfs остаются на ext4; rEFInd получает ext4-драйвер.
 - Предлагает удалить только распознанные старые UEFI-записи Linux. Windows Boot Manager и текущая загрузочная запись пропускаются.
