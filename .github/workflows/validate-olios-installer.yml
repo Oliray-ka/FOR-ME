@@ -63,7 +63,7 @@ jobs:
               grep -Fq "TARGET_SIZE_BYTES >= 75*1024*1024*1024" install.sh
               grep -Fq "default_selection OliOS" install.sh
               grep -Fq "systemctl disable iwd.service" install.sh
-              grep -Fq "wifi.iwd.autoconnect=false" install.sh
+              grep -Fq "wifi.backend=iwd" install.sh
               grep -Fq "IWD_PROFILES=" install.sh
               grep -Fq "EFIVARS_OPTIONS=" install.sh
               grep -Fq "efibootmgr -v >/tmp/olios-efiboot-preflight.txt" install.sh
