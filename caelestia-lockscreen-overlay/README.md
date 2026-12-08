@@ -1,6 +1,6 @@
 # OliOS Caelestia KDE Lock Screen
 
-OliOS-адаптация экрана блокировки Caelestia KDE. Поддерживаемый сценарий — встраивание в полную Caelestia KDE. Отдельная установка пакета не активирует его.
+OliOS-адаптация экрана блокировки Caelestia KDE. Пакет можно устанавливать отдельно как KDE ScreenLocker greeter или встраивать в полную Caelestia KDE. Настройка `ShellPackage` выбирает greeter, который запускает `kscreenlocker_greet`; она не заменяет обычную Plasma desktop shell.
 
 ## Что именно устанавливается
 
@@ -27,7 +27,7 @@ curl -fsSL \
 bash /tmp/install-caelestia-lockscreen.sh /mnt <username>
 ```
 
-Команда принимает уже существующего пользователя целевой системы. Скрипт собирает и устанавливает пакет через pacman, но намеренно НЕ переключает на него Plasma ShellPackage.
+Команда принимает уже существующего пользователя целевой системы. Скрипт собирает и устанавливает пакет через pacman, затем включает его как ScreenLocker greeter для указанного пользователя.
 
 При вызове из основного установщика можно использовать:
 
@@ -49,15 +49,13 @@ sudo OLIOS_LOCKSCREEN_USER="$USER" bash /tmp/install-caelestia-lockscreen.sh
 
 ## Включение
 
-Не включай standalone-пакет через `ShellPackage`: в KDE эта настройка выбирает **всю оболочку Plasma**, а standalone-пакет содержит только QML экрана блокировки. Его выбор может оставить рабочий стол без `main.qml` и обычной панели.
+Для отдельной установки используется `enable-for-user.sh <username>`. Он задаёт `ShellPackage=olios-caelestia.desktop` в пользовательском `plasmashellrc` и сбрасывает переопределение `Greeter/Theme`, чтобы `kscreenlocker_greet` загрузил этот пакет. Обычная Plasma desktop shell и её панели остаются независимыми.
 
-В OliOS overlay автоматически встраивается в полную upstream Caelestia KDE при первом графическом входе через `/usr/local/bin/olios-caelestia-first-run`. Только полный пакет `caelestia.desktop` переключается в `ShellPackage`.
-
-`enable-for-user.sh` намеренно завершается с предупреждением и не меняет конфигурацию Plasma.
+В основном установщике этот standalone greeter ставится как fallback. При успешной установке полной Caelestia KDE тот же OliOS QML overlay встраивается в upstream package `caelestia.desktop`, после чего upstream выбирает его вместо standalone ID.
 
 ## Важные ограничения
 
-- Строки media и уведомлений отвечают пустым состоянием: для их полноценной синхронизации нужен запущенный Caelestia shell, который мы намеренно не ставим.
+- До установки полной Caelestia Quickshell-оболочки строки media и уведомлений отвечают пустым состоянием; после интеграции bridge делегирует вызовы реальному `caelestia-shell-ipc`.
 - Погода и системные карточки используют Caelestia.Services QML plugin.
 - Авторизация остаётся на KDE ScreenLocker/PAM; собственная проверка пароля не реализуется.
 - Сборка требует Qt 6.9+ и сети для получения закреплённых исходников и M3Shapes.
