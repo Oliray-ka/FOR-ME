@@ -1,9 +1,8 @@
 import QtQuick
 import org.kde.plasma.plasma5support as Plasma5Support
 
-// The standalone OliOS greeter has no Caelestia Quickshell process.
-// This adapter keeps the upstream card API stable and routes requests to a
-// harmless local responder that returns empty media/notification snapshots.
+// Route lock-screen requests through an OliOS bridge. It delegates to the real
+// Caelestia IPC when the full shell exists, and provides empty data in standalone mode.
 Plasma5Support.DataSource {
     id: root
 
