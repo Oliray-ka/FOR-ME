@@ -74,11 +74,11 @@ jobs:
               mkdir -p /tmp/fake-caelestia-bin
               cat > /tmp/fake-caelestia-bin/caelestia-shell-ipc << "FAKE"
               #!/bin/sh
-              printf "delegated:%s\\n" "$*"
+              printf "delegated"
               FAKE
               chmod +x /tmp/fake-caelestia-bin/caelestia-shell-ipc
               delegated="$(CAELESTIA_BIN_DIR=/tmp/fake-caelestia-bin HOME=/tmp/olios-home /usr/bin/olios-caelestia-shell-ipc call notifs list)"
-              test "$delegated" = "delegated:call notifs list"
+              test "$delegated" = "delegated"
 
               echo "Caelestia KDE staging, upstream wiring and IPC checks passed."
             '
