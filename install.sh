@@ -101,9 +101,16 @@ for var in /sys/firmware/efi/efivars/SecureBoot-*; do
     break
 done
 
-curl -fsSI --connect-timeout 8 --max-time 20 https://archlinux.org/ >/dev/null \
-    || die "Нет интернета. Подключись через iwctl или Ethernet и повтори запуск."
 timedatectl set-ntp true >/dev/null 2>&1 || true
+for attempt in {1..15}; do
+    if [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" == "yes" ]]; then
+        break
+    fi
+    sleep 1
+done
+log "Время Live-среды: $(date -Is)"
+curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://archlinux.org/ >/dev/null \
+    || die "Не удалось подключиться к archlinux.org. Проверь интернет и дату/время в Live-среде."
 
 log "Устанавливаю инструменты для безопасного определения разделов."
 pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync
@@ -258,6 +265,9 @@ ESP_DISK_NAME="$(lsblk -dnro PKNAME "$ESP" | tr -d '[:space:]')"
 ESP_DISK="/dev/$ESP_DISK_NAME"
 [[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Не удалось определить устройство EFI-раздела."
 [[ "$ESP" != "$TARGET" ]] || die "Корневой раздел и EFI-раздел совпали."
+[[ "$(lsblk -dnro PTTYPE "$ESP_DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Диск EFI-раздела $ESP_DISK не использует GPT."
+[[ "$(lsblk -dnro RM "$ESP_DISK" | tr -d '[:space:]')" == "0" ]] || die "EFI-раздел находится на съёмном диске."
+[[ "$(lsblk -dnro TRAN "$ESP_DISK" | tr -d '[:space:]')" != "usb" ]] || die "EFI-раздел находится на USB-диске."
 
 # Check the Windows ESP has room for a new rEFInd install and a backup of
 # any existing EFI/refind directory before the target partition is erased.
