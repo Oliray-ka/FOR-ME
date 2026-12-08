@@ -288,7 +288,7 @@ mountpoint -q "$MNT" && die "$MNT уже смонтирован. Размонт�
 
 log "Форматирую только $TARGET в ext4."
 wipefs --all --force "$TARGET"
-mkfs.ext4 -F -L OliOS "$TARGET"
+mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
 
 mkdir -p "$MNT" "$ESP_MNT"
 mount "$TARGET" "$MNT"
