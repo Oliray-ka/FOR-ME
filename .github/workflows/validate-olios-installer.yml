@@ -35,6 +35,10 @@ jobs:
 
               bash -n install.sh
               shellcheck -S error install.sh
+              shellcheck -S error olios-components/install-from-live.sh
+              shellcheck -S error mayonnaise-ru-overlay/install-arch.sh
+              shellcheck -S error caelestia-kde-overlay/install-arch.sh
+              shellcheck -S error caelestia-kde-overlay/first-run.sh
               bash install.sh --help >/tmp/olios-help.txt
               grep -Fq "OLIOS_TARGET_PARTITION" /tmp/olios-help.txt
 
@@ -56,7 +60,12 @@ jobs:
               grep -Fq "systemctl enable sddm.service" install.sh
               grep -Fq "display-manager.service" install.sh
               grep -Fq "KEEP_TARGET_MOUNTS=1" install.sh
+              grep -Fq "TARGET_SIZE_BYTES >= 75*1024*1024*1024" install.sh
+              grep -Fq "default_selection OliOS" install.sh
+              grep -Fq "systemctl disable iwd.service" install.sh
+              grep -Fq "IWD_PROFILES=" install.sh
               grep -Fq "CAELESTIA_BUILD_JOBS=" caelestia-kde-overlay/first-run.sh
+              grep -Fq 'MAKEFLAGS="-j2"' caelestia-kde-overlay/first-run.sh
 
               # Resolve the disposable Live-environment tools as well.
               pacman -Sp --print-format "%n" -- archlinux-keyring jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync >/tmp/olios-live-tools.txt
