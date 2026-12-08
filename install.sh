@@ -128,6 +128,9 @@ Include = /etc/pacman.d/mirrorlist
 MULTILIB
 fi
 grep -q '^\[multilib\]' /etc/pacman.conf || die "Не удалось включить multilib."
+# The new multilib database did not exist during the initial Live update.
+# Sync it now, before resolving lib32-* packages and before any disk operation.
+pacman -Sy --noconfirm || die "Не удалось обновить базы пакетов multilib."
 
 PACKAGES=(
     base linux linux-firmware intel-ucode linux-headers
@@ -155,6 +158,7 @@ pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt
     || die "Не удалось разрешить полный список пакетов. Целевой раздел ещё не форматировался."
 PACKAGE_COUNT="$(wc -l < /tmp/olios-package-plan.txt | tr -d '[:space:]')"
 (( PACKAGE_COUNT > 0 )) || die "Arch вернул пустой план пакетов."
+log "План пакетов OliOS разрешён: $PACKAGE_COUNT пакетов."
 
 PART_JSON="$(lsblk -J -b -o PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,PKNAME)"
 mapfile -t PART_ROWS < <(
