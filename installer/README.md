@@ -9,7 +9,7 @@
 3. Запусти одну команду:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh)
+curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 ```
 
 Установщик проверит железо и разметку, покажет найденный целевой раздел около 87,45 GB и EFI-раздел Windows. Введи имя пользователя и пароль, затем подтверди очистку только целевого раздела точной строкой `FORMAT /dev/...`.
@@ -20,7 +20,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/instal
 - Создаёт ext4 только на выбранном разделе OliOS с совместимым профилем функций для read-only ext4-драйвера rEFInd; таблица разделов и остальные разделы не меняются.
 - Подключает существующий Windows EFI System Partition как `/efi`, не форматирует его.
 - Устанавливает Intel microcode, Mesa/RADV и 32-битные Vulkan/Mesa-библиотеки для RX 580.
-- Настраивает NetworkManager, SDDM, PipeWire, Bluetooth, печать, русский locale и часовой пояс Europe/Moscow.
+- Настраивает NetworkManager, SDDM, PipeWire, Bluetooth, печать, русскую локаль и выбор часового пояса (Europe/Moscow по умолчанию).
 - Настраивает Flathub.
 - Устанавливает rEFInd и закреплённую тему rEFInd Glassy. Ядро и initramfs остаются на ext4; rEFInd получает ext4-драйвер.
 - Предлагает удалить только распознанные старые UEFI-записи Linux. Windows Boot Manager и текущая загрузочная запись пропускаются.
@@ -39,7 +39,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/instal
 ## Проверка без форматирования
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh) --dry-run
+curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh --dry-run
 ```
 
 Показывает проверку и выбранные разделы, но не форматирует диск и не запускает pacstrap.
