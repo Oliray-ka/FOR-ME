@@ -1,4 +1,4 @@
-name: Validate OliOS Caelestia KDE staging (Arch)
+name: Validate OliOS Caelestia KDE integration (Arch)
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
       - name: Checkout FOR-ME
         uses: actions/checkout@v4
 
-      - name: Validate scripts and stage first-login integration in Arch
+      - name: Validate staging, upstream wiring and IPC bridge in Arch
         run: |
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/workspace" \
@@ -29,17 +29,56 @@ jobs:
               set -euo pipefail
               pacman -Syu --noconfirm
               pacman -S --needed --noconfirm git curl konsole cmake ninja pkgconf extra-cmake-modules
+
               bash -n caelestia-kde-overlay/install-arch.sh
               bash -n caelestia-kde-overlay/first-run.sh
               bash -n caelestia-lockscreen-overlay/install-arch.sh
+              bash -n caelestia-lockscreen-overlay/bin/olios-caelestia-shell-ipc
               bash -n olios-components/install-from-live.sh
+
               useradd --create-home --groups wheel --shell /bin/bash oli
               OLIOS_CAELESTIA_USER=oli bash caelestia-kde-overlay/install-arch.sh
+
               test -x /usr/local/bin/olios-caelestia-first-run
               test -x /usr/bin/olios-caelestia-shell-ipc
               test -f /usr/share/olios/caelestia-lockscreen-overlay/metadata.json
               test -f /home/oli/.config/autostart/olios-caelestia-first-run.desktop
               grep -q "olios-caelestia-first-run" /home/oli/.config/autostart/olios-caelestia-first-run.desktop
               bash -n /usr/local/bin/olios-caelestia-first-run
-              echo "Caelestia KDE staging checks passed."
+
+              # Confirm the pinned upstream source actually contains the install hooks
+              # that the first-login integration relies on.
+              rev="b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259"
+              git clone --no-checkout https://github.com/caelestia-kde/caelestia.git /tmp/caelestia
+              git -C /tmp/caelestia fetch --depth 1 origin "$rev"
+              git -C /tmp/caelestia checkout --detach FETCH_HEAD
+              upstream=/tmp/caelestia
+              greeter="$upstream/src/kde/shells/caelestia.desktop"
+
+              test -f "$upstream/scripts/setup.sh"
+              grep -Fq "install_lockscreen_greeter" "$upstream/scripts/08-build-shell.sh"
+              grep -Fq "ShellPackage" "$upstream/scripts/08-build-shell.sh"
+              test -f "$greeter/contents/lockscreen/LockScreenConfig.qml"
+              test -f "$greeter/contents/lockscreen/components/ShellCall.qml"
+
+              install -Dm644 caelestia-lockscreen-overlay/metadata.json "$greeter/metadata.json"
+              sed -i "s/\\\"Id\\\": \\\"olios-caelestia.desktop\\\"/\\\"Id\\\": \\\"caelestia.desktop\\\"/" "$greeter/metadata.json"
+              grep -Fq "\\\"Id\\\": \\\"caelestia.desktop\\\"" "$greeter/metadata.json"
+              install -Dm644 caelestia-lockscreen-overlay/contents/lockscreen/LockScreenConfig.qml "$greeter/contents/lockscreen/LockScreenConfig.qml"
+              install -Dm644 caelestia-lockscreen-overlay/contents/lockscreen/components/ShellCall.qml "$greeter/contents/lockscreen/components/ShellCall.qml"
+              grep -Fq "/usr/bin/olios-caelestia-shell-ipc" "$greeter/contents/lockscreen/components/ShellCall.qml"
+
+              # Standalone fallback returns empty data; full-shell mode delegates.
+              fallback="$(env -i HOME=/tmp/olios-home PATH=/usr/bin:/bin /usr/bin/olios-caelestia-shell-ipc call mpris status)"
+              test "$fallback" = "{}"
+              mkdir -p /tmp/fake-caelestia-bin
+              cat > /tmp/fake-caelestia-bin/caelestia-shell-ipc << "FAKE"
+              #!/bin/sh
+              printf "delegated:%s\\n" "$*"
+              FAKE
+              chmod +x /tmp/fake-caelestia-bin/caelestia-shell-ipc
+              delegated="$(CAELESTIA_BIN_DIR=/tmp/fake-caelestia-bin HOME=/tmp/olios-home /usr/bin/olios-caelestia-shell-ipc call notifs list)"
+              test "$delegated" = "delegated:call notifs list"
+
+              echo "Caelestia KDE staging, upstream wiring and IPC checks passed."
             '
