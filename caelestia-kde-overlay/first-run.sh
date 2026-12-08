@@ -11,10 +11,31 @@ AUTOSTART_DISABLED="$AUTOSTART.disabled"
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/olios/caelestia-first-run.log"
 
 log() { printf '\n[OliOS / Caelestia KDE] %s\n' "$*"; }
-die() { printf '\n[OliOS / Caelestia KDE] ERROR: %s\n' "$*" >&2; exit 1; }
+
+disable_autostart() {
+    if [[ -f "$AUTOSTART" ]]; then
+        mv -f "$AUTOSTART" "$AUTOSTART_DISABLED"
+        log "Автозапуск отключён после ошибки, чтобы не открывать это окно при каждом входе."
+        log "После исправления причины повтори вручную: /usr/local/bin/olios-caelestia-first-run"
+    fi
+}
+
+die() {
+    printf '\n[OliOS / Caelestia KDE] ERROR: %s\n' "$*" >&2
+    disable_autostart
+    exit 1
+}
+
+on_error() {
+    local status=$?
+    printf '\n[OliOS / Caelestia KDE] ERROR: ошибка команды (код %s).\n' "$status" >&2
+    disable_autostart
+    exit "$status"
+}
+trap on_error ERR
 
 [[ "$EUID" -ne 0 ]] || die "Не запускай Caelestia от root."
-[[ "${XDG_SESSION_TYPE:-}" == "wayland" ]] || die "Нужен сеанс KDE Plasma на Wayland. Выйди и выбери Plasma (Wayland)."
+[[ "${XDG_SESSION_TYPE:-}" == "wayland" ]] || die "Нужен сеанс KDE Plasma на Wayland. На SDDM выбери сеанс Plasma (Wayland), затем повтори команду вручную."
 [[ "${KDE_SESSION_VERSION:-}" == "6" ]] || die "Нужен KDE Plasma 6."
 command -v git >/dev/null || die "git не установлен."
 command -v sudo >/dev/null || die "sudo не найден; проверь права пользователя wheel."
@@ -64,7 +85,7 @@ log "Он установит полную оболочку, затем upstream 
 log "Проверь предлагаемые приложения и SDDM-настройки в мастере. rEFInd остаётся загрузчиком OliOS."
 cd "$CHECKOUT"
 set +e
-bash scripts/setup.sh
+CAELESTIA_BUILD_JOBS="${CAELESTIA_BUILD_JOBS:-2}" bash scripts/setup.sh
 status=$?
 set -e
 
