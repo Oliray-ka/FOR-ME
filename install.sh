@@ -370,12 +370,12 @@ mount "$ESP" "$ESP_MNT"
 log "Устанавливаю Arch Linux и графическую основу OliOS."
 PACKAGES=(
     base linux linux-firmware intel-ucode linux-headers
-    base-devel sudo git curl wget rsync
+    base-devel sudo git curl wget rsync ca-certificates python desktop-file-utils
     networkmanager iwd
     plasma-meta plasma-workspace sddm sddm-kcm konsole
     qt6-wayland xorg-xwayland
     refind efibootmgr dosfstools e2fsprogs ntfs-3g
-    flatpak
+    flatpak zram-generator
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
     bluez bluez-utils cups avahi
     mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
@@ -398,6 +398,8 @@ grep -q '^\[multilib\]' "$MNT/etc/pacman.conf" || die "В целевой pacman.
 log "Создаю fstab по UUID. Windows ESP подключается в /efi и не форматируется."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
 grep -q ' /efi ' "$MNT/etc/fstab" || die "EFI-раздел не попал в fstab."
+# Keep the shared Windows ESP root-only inside OliOS.
+sed -i -E '/[[:space:]]\/efi[[:space:]]/ s/([^[:space:]]+[[:space:]]+\/efi[[:space:]]+vfat[[:space:]]+)([^[:space:]]*)/\1\2,fmask=0077,dmask=0077/' "$MNT/etc/fstab"
 
 log "Настраиваю OliOS, пользователя, локаль и системные службы."
 arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" <<'CHROOT'
@@ -471,6 +473,14 @@ systemctl enable bluetooth.service
 systemctl enable cups.service
 systemctl enable avahi-daemon.service
 systemctl enable systemd-timesyncd.service
+systemctl enable fstrim.timer
+install -d -m 0755 /etc/systemd
+cat > /etc/systemd/zram-generator.conf <<'ZRAM'
+[zram0]
+zram-size = min(ram / 2, 4096)
+compression-algorithm = zstd
+swap-priority = 100
+ZRAM
 systemctl set-default graphical.target
 DM_TARGET="$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)"
 [[ "$DM_TARGET" == */sddm.service ]] || {
@@ -586,6 +596,18 @@ fi
 log "Создаю отдельную UEFI-запись OliOS rEFInd. Windows Boot Manager не удаляется."
 efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" \
     --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd' --unicode
+
+NEW_BOOT_ID="$(efibootmgr | sed -n 's/^Boot\\([0-9A-Fa-f]\\{4\\}\\)\\* OliOS rEFInd$/\\1/p' | tail -n1)"
+[[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Не удалось определить созданную UEFI-запись OliOS rEFInd."
+CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
+NEW_BOOT_ORDER="$NEW_BOOT_ID"
+IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
+for entry in "${ORDER_ENTRIES[@]}"; do
+    [[ -n "$entry" && "${entry^^}" != "${NEW_BOOT_ID^^}" ]] || continue
+    NEW_BOOT_ORDER+=",${entry}"
+done
+efibootmgr --bootorder "$NEW_BOOT_ORDER"
+log "OliOS rEFInd установлен первым в UEFI BootOrder; Windows Boot Manager остаётся в списке."
 
 log "Проверяю и предлагаю удалить старые UEFI-записи Linux."
 BOOT_CURRENT="$(efibootmgr | sed -n 's/^BootCurrent: //p' | tr -d '[:space:]')"
