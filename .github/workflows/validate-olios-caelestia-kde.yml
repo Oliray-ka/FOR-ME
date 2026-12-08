@@ -56,7 +56,7 @@ jobs:
               greeter="$upstream/src/kde/shells/caelestia.desktop"
 
               test -f "$upstream/scripts/setup.sh"
-              grep -Fq '[installer] done (success)' "$upstream/installer/tui/main.cpp"
+              grep -Fq "[installer] done (success)" "$upstream/installer/tui/main.cpp"
               grep -Fq "done (success)" caelestia-kde-overlay/first-run.sh
               grep -Fq "install_lockscreen_greeter" "$upstream/scripts/08-build-shell.sh"
               grep -Fq "ShellPackage" "$upstream/scripts/08-build-shell.sh"
