@@ -1,7 +1,22 @@
 #!/bin/sh
-# Minimal IPC responder for the standalone OliOS Caelestia lock screen.
-# The full Caelestia shell is intentionally not installed in OliOS.
-[ "${1:-}" = "call" ] || exit 0
+# Bridge for the OliOS lock screen.
+# Prefer the real Caelestia shell IPC once the full shell has been installed.
+# When running standalone, return harmless empty notification/media snapshots.
+
+for candidate in \
+    "\${CAELESTIA_BIN_DIR:-}/caelestia-shell-ipc" \
+    "$HOME/.local/bin/caelestia-shell-ipc"
+do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+        exec "$candidate" "$@"
+    fi
+done
+
+if command -v caelestia-shell-ipc >/dev/null 2>&1; then
+    exec "$(command -v caelestia-shell-ipc)" "$@"
+fi
+
+[ "\${1:-}" = "call" ] || exit 0
 shift
 
 case "$*" in
