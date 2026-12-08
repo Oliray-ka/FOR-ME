@@ -366,6 +366,14 @@ EOF
 
 getent group wheel >/dev/null || groupadd wheel
 useradd --create-home --groups wheel --shell /bin/bash "$USERNAME"
+
+# NetworkManager uses iwd as its Wi-Fi backend on OliOS.
+install -d /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'EOF'
+[device]
+wifi.backend=iwd
+EOF
+
 cat > /etc/sudoers.d/10-wheel <<'EOF'
 %wheel ALL=(ALL:ALL) ALL
 EOF
@@ -373,6 +381,7 @@ chmod 0440 /etc/sudoers.d/10-wheel
 visudo -cf /etc/sudoers.d/10-wheel
 passwd --lock root
 systemctl enable NetworkManager.service
+systemctl enable iwd.service
 systemctl enable sddm.service
 systemctl enable bluetooth.service
 systemctl enable cups.service
