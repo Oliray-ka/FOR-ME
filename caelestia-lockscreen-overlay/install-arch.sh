@@ -191,12 +191,15 @@ if command -v fc-cache >/dev/null 2>&1; then
     fc-cache -f >/dev/null 2>&1 || true
 fi
 
-log "Пакет lockscreen собран и установлен, но НЕ активирован самостоятельно."
-log "KDE ShellPackage выбирает всю оболочку Plasma, а этот пакет содержит только экран блокировки."
-log "Он будет подключён безопасно при установке полной Caelestia KDE через OliOS first-run."
-log "Не запускай enable-for-user.sh: он намеренно откажется переключать Plasma на неполный пакет."
+if [[ -n "$TARGET_USER" ]]; then
+    log "Включаю пакет как greeter KDE ScreenLocker для $TARGET_USER..."
+    bash "$OVERLAY/enable-for-user.sh" "$TARGET_USER"
+else
+    log "Пакет установлен, но пользователь не указан."
+    log "После создания пользователя выполни: bash $OVERLAY/enable-for-user.sh <username>"
+fi
 
-log "Caelestia Lock Screen overlay установлен как неактивный пакет. Полноценная оболочка Caelestia не устанавливалась."
+log "Caelestia Lock Screen overlay установлен как отдельный экран блокировки. Полная Caelestia Quickshell-оболочка не устанавливалась."
 printf 'Пакет: /var/cache/olios/%s\n' "$(basename "$selected_package")"
 printf 'Журнал: %s\n' "$LOG"
 SUCCESS=1
