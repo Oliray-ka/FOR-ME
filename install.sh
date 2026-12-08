@@ -420,10 +420,14 @@ KEYMAP=us
 EOF
 
 echo "olios" > /etc/hostname
-rm -f /etc/os-release
-cat > /etc/os-release <<'OSRELEASE'
+
+# Keep Arch's package-managed /etc/os-release symlink untouched. Replacing it
+# with an unmanaged file can break later pacman updates. The base ID remains
+# Arch for reliable package and application detection; OliOS identity lives in
+# its own release marker and in the boot entry label.
+cat > /etc/olios-release <<'OLIOSRELEASE'
 NAME="OliOS"
-PRETTY_NAME="OliOS"
+PRETTY_NAME="OliOS (Arch Linux base)"
 ID=olios
 ID_LIKE=arch
 BUILD_ID=rolling
@@ -431,7 +435,7 @@ ANSI_COLOR="1;33"
 HOME_URL="https://github.com/Oliray-ka/FOR-ME"
 SUPPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
 BUG_REPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
-OSRELEASE
+OLIOSRELEASE
 cat > /etc/hosts <<'EOF'
 127.0.0.1 localhost
 ::1       localhost
