@@ -91,7 +91,11 @@ pacman -Sy --needed --noconfirm jq efibootmgr dosfstools e2fsprogs ntfs-3g curl 
 # Enable multilib in the temporary Live environment so pacstrap can install
 # 32-bit Mesa/Vulkan libraries for gaming.
 if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
-    sed -i '/^#\[multilib\]/,/^#Include = \/etc\/pacman.d\/mirrorlist/s/^#//' /etc/pacman.conf
+    cat >> /etc/pacman.conf <<'MULTILIB'
+ 
+[multilib]
+Include = /etc/pacman.d/mirrorlist
+MULTILIB
 fi
 grep -q '^\[multilib\]' /etc/pacman.conf || die "Не удалось включить multilib."
 
@@ -302,7 +306,7 @@ PACKAGES=(
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
     bluez bluez-utils cups avahi
     mesa vulkan-radeon vulkan-icd-loader lib32-mesa lib32-vulkan-radeon lib32-vulkan-icd-loader
-    libva-mesa-driver mesa-vdpau xf86-video-amdgpu intel-media-driver
+    xf86-video-amdgpu intel-media-driver
     xdg-utils xdg-user-dirs
     noto-fonts noto-fonts-cjk noto-fonts-emoji
     ttf-jetbrains-mono-nerd ttf-material-symbols-variable
