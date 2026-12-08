@@ -4,7 +4,7 @@
 # When running standalone, return harmless empty notification/media snapshots.
 
 for candidate in \
-    "\${CAELESTIA_BIN_DIR:-}/caelestia-shell-ipc" \
+    "${CAELESTIA_BIN_DIR:-}/caelestia-shell-ipc" \
     "$HOME/.local/bin/caelestia-shell-ipc"
 do
     if [ -n "$candidate" ] && [ -x "$candidate" ]; then
@@ -16,7 +16,7 @@ if command -v caelestia-shell-ipc >/dev/null 2>&1; then
     exec "$(command -v caelestia-shell-ipc)" "$@"
 fi
 
-[ "\${1:-}" = "call" ] || exit 0
+[ "${1:-}" = "call" ] || exit 0
 shift
 
 case "$*" in
