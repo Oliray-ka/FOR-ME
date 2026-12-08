@@ -5,46 +5,63 @@ set -Eeuo pipefail
 UPSTREAM_REPO="https://github.com/caelestia-kde/caelestia.git"
 UPSTREAM_REV="b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259"
 OVERLAY="/usr/share/olios/caelestia-lockscreen-overlay"
-CHECKOUT="${XDG_DATA_HOME:-$HOME/.local/share}/olios/caelestia-kde"
+CHECKOUT="\${XDG_DATA_HOME:-$HOME/.local/share}/olios/caelestia-kde"
 AUTOSTART="$HOME/.config/autostart/olios-caelestia-first-run.desktop"
+AUTOSTART_DISABLED="$AUTOSTART.disabled"
+LOG="\${XDG_STATE_HOME:-$HOME/.local/state}/olios/caelestia-first-run.log"
 
 log() { printf '\n[OliOS / Caelestia KDE] %s\n' "$*"; }
 die() { printf '\n[OliOS / Caelestia KDE] ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "$EUID" -ne 0 ]] || die "Не запускай Caelestia от root."
-[[ "${XDG_SESSION_TYPE:-}" == "wayland" ]] || die "Нужен сеанс KDE Plasma на Wayland. Выйди и выбери Plasma (Wayland)."
-[[ "${KDE_SESSION_VERSION:-}" == "6" ]] || die "Нужен KDE Plasma 6."
+[[ "\${XDG_SESSION_TYPE:-}" == "wayland" ]] || die "Нужен сеанс KDE Plasma на Wayland. Выйди и выбери Plasma (Wayland)."
+[[ "\${KDE_SESSION_VERSION:-}" == "6" ]] || die "Нужен KDE Plasma 6."
 command -v git >/dev/null || die "git не установлен."
 command -v sudo >/dev/null || die "sudo не найден; проверь права пользователя wheel."
 [[ -f "$OVERLAY/metadata.json" && -f "$OVERLAY/contents/lockscreen/LockScreenConfig.qml" && -f "$OVERLAY/contents/lockscreen/components/ShellCall.qml" ]] || die "Не найден OliOS lockscreen overlay."
+[[ -x /usr/bin/olios-caelestia-shell-ipc ]] || die "Не установлен IPC-адаптер OliOS."
 
-mkdir -p "$(dirname "$CHECKOUT")"
+mkdir -p "$(dirname "$CHECKOUT")" "$(dirname "$LOG")"
+exec > >(tee -a "$LOG") 2>&1
+
 if [[ ! -d "$CHECKOUT/.git" ]]; then
     [[ ! -e "$CHECKOUT" ]] || die "$CHECKOUT уже существует, но это не Git checkout."
     log "Получаю закреплённую версию Caelestia KDE..."
     git init "$CHECKOUT"
     git -C "$CHECKOUT" remote add origin "$UPSTREAM_REPO"
-    git -C "$CHECKOUT" fetch --depth 1 origin "$UPSTREAM_REV"
-    git -C "$CHECKOUT" checkout --detach FETCH_HEAD
 else
-    log "Использую существующий checkout: $CHECKOUT"
-    git -C "$CHECKOUT" checkout --detach "$UPSTREAM_REV"
+    remote="$(git -C "$CHECKOUT" remote get-url origin 2>/dev/null || true)"
+    [[ "$remote" == "$UPSTREAM_REPO" ]] || die "В $CHECKOUT находится Git checkout с неожиданным origin: $remote"
 fi
+
+git -C "$CHECKOUT" fetch --depth 1 origin "$UPSTREAM_REV"
+git -C "$CHECKOUT" checkout --detach FETCH_HEAD
+
+log "Проверяю наличие официального установщика и этапа установки lockscreen..."
+[[ -f "$CHECKOUT/scripts/setup.sh" ]] || die "В закреплённой версии не найден scripts/setup.sh."
+[[ -f "$CHECKOUT/scripts/08-build-shell.sh" ]] || die "В закреплённой версии не найден scripts/08-build-shell.sh."
+grep -Fq 'install_lockscreen_greeter' "$CHECKOUT/scripts/08-build-shell.sh" || die "Upstream setup больше не устанавливает Caelestia lockscreen ожидаемым способом."
+grep -Fq 'ShellPackage' "$CHECKOUT/scripts/08-build-shell.sh" || die "Upstream setup не настраивает Plasma ShellPackage."
 
 log "Загружаю необходимые upstream submodules..."
 git -C "$CHECKOUT" submodule update --init --recursive --depth 1
 
 GREETER="$CHECKOUT/src/kde/shells/caelestia.desktop"
 [[ -d "$GREETER" ]] || die "В исходниках не найден KDE lockscreen: $GREETER"
+[[ -f "$GREETER/contents/lockscreen/LockScreenConfig.qml" ]] || die "В upstream lockscreen не найден LockScreenConfig.qml."
+[[ -f "$GREETER/contents/lockscreen/components/ShellCall.qml" ]] || die "В upstream lockscreen не найден ShellCall.qml."
 
-log "Встраиваю OliOS Lock Screen в пакет Caelestia (сохраняем ID caelestia.desktop)..."
+log "Встраиваю OliOS Lock Screen в пакет Caelestia..."
 install -Dm644 "$OVERLAY/metadata.json" "$GREETER/metadata.json"
 sed -i 's/"Id": "olios-caelestia.desktop"/"Id": "caelestia.desktop"/' "$GREETER/metadata.json"
+grep -Fq '"Id": "caelestia.desktop"' "$GREETER/metadata.json" || die "Не удалось установить правильный package ID lockscreen."
 install -Dm644 "$OVERLAY/contents/lockscreen/LockScreenConfig.qml" "$GREETER/contents/lockscreen/LockScreenConfig.qml"
 install -Dm644 "$OVERLAY/contents/lockscreen/components/ShellCall.qml" "$GREETER/contents/lockscreen/components/ShellCall.qml"
+grep -Fq '/usr/bin/olios-caelestia-shell-ipc' "$GREETER/contents/lockscreen/components/ShellCall.qml" || die "OliOS ShellCall adapter не подключён."
 
 log "Запускаю официальный интерактивный установщик Caelestia KDE."
-log "Он устанавливает оболочку в пользовательский сеанс. В меню установщика проверь дополнительные приложения и SDDM; OliOS сохраняет rEFInd как загрузчик."
+log "Он установит полную оболочку, затем upstream установит этот lockscreen и выберет caelestia.desktop."
+log "Проверь предлагаемые приложения и SDDM-настройки в мастере. rEFInd остаётся загрузчиком OliOS."
 cd "$CHECKOUT"
 set +e
 bash scripts/setup.sh
@@ -52,11 +69,16 @@ status=$?
 set -e
 
 if (( status == 0 )); then
-    rm -f "$AUTOSTART"
-    log "Первичная настройка завершена. Автозапуск мастера отключён."
+    rm -f "$AUTOSTART" "$AUTOSTART_DISABLED"
+    log "Официальный установщик завершился успешно. Автозапуск мастера отключён."
     log "Перезайди в Plasma, чтобы Caelestia Shell загрузилась полностью."
 else
-    log "Установщик завершился с кодом $status. Мастер останется доступен для повторного запуска:"
-    log "  /usr/local/bin/olios-caelestia-first-run"
+    if [[ -f "$AUTOSTART" ]]; then
+        mv "$AUTOSTART" "$AUTOSTART_DISABLED"
+    fi
+    log "Установщик завершился с кодом $status."
+    log "Автозапуск отключён, чтобы окно не открывалось при каждом входе."
+    log "Журнал: $LOG"
+    log "Для повторной попытки выполни: /usr/local/bin/olios-caelestia-first-run"
 fi
 exit "$status"
