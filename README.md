@@ -32,7 +32,7 @@ bash /tmp/olios-install.sh --dry-run
 - KDE Plasma 6 + Wayland, SDDM как единственный активный менеджер входа.
 - ext4 для системного раздела, rEFInd + Glassy в существующем Windows EFI.
 - AMD Mesa/RADV и multilib, Intel graphics/media stack для встроенной графики.
-- NetworkManager + iwd, PipeWire, Bluetooth, CUPS, Flatpak/Flathub.
+- NetworkManager + iwd, PipeWire, Bluetooth, CUPS, zram (до 4 GiB) и периодический fstrim для SSD/NVMe, Flatpak/Flathub и Discover.
 - Mayonnaise RU как набор приложений по умолчанию для папок и мультимедиа.
 - Полная Caelestia KDE с OliOS Lock Screen overlay; мастер запускается при первом входе в Plasma (Wayland).
 - Thorium Browser — отдельный шаг AUR после установки Caelestia.
