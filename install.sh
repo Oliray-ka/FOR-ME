@@ -29,6 +29,9 @@ on_exit() {
     if (( ! KEEP_TARGET_MOUNTS )); then
         cleanup_target_mounts
     fi
+    if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
+        rm -rf "$WORK_DIR"
+    fi
     return "$status"
 }
 trap on_exit EXIT
@@ -125,6 +128,33 @@ Include = /etc/pacman.d/mirrorlist
 MULTILIB
 fi
 grep -q '^\[multilib\]' /etc/pacman.conf || die "Не удалось включить multilib."
+
+PACKAGES=(
+    base linux linux-firmware intel-ucode linux-headers
+    base-devel sudo git curl wget rsync ca-certificates python desktop-file-utils
+    networkmanager iwd
+    plasma-meta plasma-workspace sddm sddm-kcm konsole
+    qt6-wayland xorg-xwayland
+    refind efibootmgr dosfstools e2fsprogs ntfs-3g
+    flatpak zram-generator
+    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
+    bluez bluez-utils cups avahi
+    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
+    vulkan-intel lib32-vulkan-intel xf86-video-amdgpu intel-media-driver
+    xdg-utils xdg-user-dirs
+    noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
+    ttf-jetbrains-mono-nerd ttf-material-symbols-variable
+    cmake ninja pkgconf extra-cmake-modules qt6-tools
+    qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia
+    kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem
+    networkmanager-qt pulseaudio-qt libpipewire aubio libqalculate lm_sensors
+    libx11 protobuf openssl libpulse ffmpeg sdl3 shaderc fontconfig
+)
+log "Проверяю доступность всех пакетов OliOS в текущих репозиториях Arch."
+pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt \
+    || die "Не удалось разрешить полный список пакетов. Целевой раздел ещё не форматировался."
+PACKAGE_COUNT="$(wc -l < /tmp/olios-package-plan.txt | tr -d '[:space:]')"
+(( PACKAGE_COUNT > 0 )) || die "Arch вернул пустой план пакетов."
 
 PART_JSON="$(lsblk -J -b -o PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,PKNAME)"
 mapfile -t PART_ROWS < <(
@@ -353,6 +383,25 @@ fi
 [[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Некорректный формат часового пояса."
 [[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Часовой пояс $TIMEZONE не найден."
 
+# Download and validate the selected rEFInd theme before the target partition is erased.
+WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
+THEME_STAGE="$WORK_DIR/rEFInd-glassy"
+mkdir -p "$THEME_STAGE"
+log "Заранее скачиваю и проверяю тему rEFInd Glassy."
+curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz" \
+    || die "Не удалось скачать rEFInd Glassy. Раздел OliOS ещё не форматировался."
+tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
+[[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "Архив rEFInd Glassy повреждён или имеет неожиданный формат. Ничего не форматировалось."
+
+COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
+COMPONENTS_AVAILABLE=0
+if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT"; then
+    chmod 700 "$COMPONENT_SCRIPT"
+    COMPONENTS_AVAILABLE=1
+else
+    warn "Не удалось заранее скачать модуль дополнительных компонентов. Базовая OliOS всё равно будет установлена."
+fi
+
 read -r -p "Для очистки ТОЛЬКО $TARGET введи точно: FORMAT $TARGET : " FORMAT_CONFIRM
 [[ "$FORMAT_CONFIRM" == "FORMAT $TARGET" ]] || die "Подтверждение не совпало. Ничего не форматировалось."
 
@@ -369,27 +418,6 @@ TARGET_MOUNTED_BY_SCRIPT=1
 mount "$ESP" "$ESP_MNT"
 
 log "Устанавливаю Arch Linux и графическую основу OliOS."
-PACKAGES=(
-    base linux linux-firmware intel-ucode linux-headers
-    base-devel sudo git curl wget rsync ca-certificates python desktop-file-utils
-    networkmanager iwd
-    plasma-meta plasma-workspace sddm sddm-kcm konsole
-    qt6-wayland xorg-xwayland
-    refind efibootmgr dosfstools e2fsprogs ntfs-3g
-    flatpak zram-generator
-    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
-    bluez bluez-utils cups avahi
-    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
-    vulkan-intel lib32-vulkan-intel xf86-video-amdgpu intel-media-driver
-    xdg-utils xdg-user-dirs
-    noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
-    ttf-jetbrains-mono-nerd ttf-material-symbols-variable
-    cmake ninja pkgconf extra-cmake-modules qt6-tools
-    qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia
-    kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem
-    networkmanager-qt pulseaudio-qt libpipewire aubio libqalculate lm_sensors
-    libx11 protobuf openssl libpulse ffmpeg sdl3 shaderc fontconfig
-)
 pacstrap -K "$MNT" "${PACKAGES[@]}"
 
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
@@ -529,7 +557,9 @@ printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd
 unset PASSWORD
 
 log "Добавляю Flathub."
-arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo
+if ! arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo; then
+    warn "Flathub не удалось добавить из Live-среды. После загрузки OliOS выполни: flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo"
+fi
 
 ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
 [[ -n "$ROOT_UUID" ]] || die "Не удалось получить UUID ext4-раздела."
@@ -568,12 +598,10 @@ for asset_dir in icons fonts; do
     cp -a "$REFIND_SOURCE/$asset_dir" "$REFIND_DIR/"
 done
 
-WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 THEME_DIR="$REFIND_DIR/themes/rEFInd-glassy"
 rm -rf "$THEME_DIR"
 mkdir -p "$THEME_DIR"
-curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz"
-tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_DIR"
+cp -a "$THEME_STAGE/." "$THEME_DIR/"
 
 if grep -Eq '^[[:space:]]*extra_kernel_version_strings[[:space:]]' "$REFIND_DIR/refind.conf"; then
     sed -i -E 's/^[[:space:]]*extra_kernel_version_strings[[:space:]].*/extra_kernel_version_strings linux/' "$REFIND_DIR/refind.conf"
@@ -656,16 +684,17 @@ else
 fi
 
 log "Устанавливаю дополнительные компоненты OliOS."
-COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
-curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT"
-chmod 700 "$COMPONENT_SCRIPT"
-if ! OLIOS_INSTALL_MAYONNAISE="${OLIOS_INSTALL_MAYONNAISE:-1}" \
-     OLIOS_INSTALL_CAELESTIA_LOCKSCREEN="${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-0}" \
-     OLIOS_INSTALL_CAELESTIA_KDE="${OLIOS_INSTALL_CAELESTIA_KDE:-1}" \
-     MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
-     OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
-     bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-    warn "Один или несколько необязательных компонентов не установились. Базовая OliOS сохранена; смотри журналы в /var/log целевой системы."
+if (( COMPONENTS_AVAILABLE )); then
+    if ! OLIOS_INSTALL_MAYONNAISE="${OLIOS_INSTALL_MAYONNAISE:-1}" \
+         OLIOS_INSTALL_CAELESTIA_LOCKSCREEN="${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-0}" \
+         OLIOS_INSTALL_CAELESTIA_KDE="${OLIOS_INSTALL_CAELESTIA_KDE:-1}" \
+         MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
+         OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
+         bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
+        warn "Один или несколько необязательных компонентов не установились. Базовая OliOS сохранена; смотри журналы в /var/log целевой системы."
+    fi
+else
+    warn "Дополнительные компоненты пропущены: модуль не удалось скачать до начала установки."
 fi
 
 mkdir -p "$MNT/var/log"
