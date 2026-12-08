@@ -1,0 +1,506 @@
+#!/usr/bin/env bash
+# OliOS one-command installer for the official Arch Linux ISO.
+# Run: bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh)
+set -Eeuo pipefail
+
+OLIOS_VERSION="0.1.0"
+REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
+REFIND_GLASSY_REV="dcf38ccca2d4503dcd632549347e5a1ecdf8c100"
+ESP_GUID="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+MNT="/mnt"
+ESP_MNT="/mnt/efi"
+LOG_FILE="/var/log/olios-install.log"
+WORK_DIR=""
+DRY_RUN=0
+
+log()  { printf '\n[OliOS] %s\n' "$*"; }
+ok()   { printf '\n[OliOS OK] %s\n' "$*"; }
+warn() { printf '\n[OliOS WARNING] %s\n' "$*" >&2; }
+die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; exit 1; }
+
+on_error() {
+    local status=$?
+    printf '\n[OliOS] Установка прервана (код %s). Журнал: %s\n' "$status" "$LOG_FILE" >&2
+    printf '[OliOS] Другие разделы автоматически не очищались.\n' >&2
+    exit "$status"
+}
+trap on_error ERR
+
+usage() {
+    cat <<'HELP'
+OliOS installer
+
+Запуск из официального Arch Linux ISO:
+  bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh)
+
+Опции:
+  --dry-run   Проверить окружение и выбрать разделы, ничего не форматировать.
+  --help      Показать эту справку.
+
+Переменные окружения (необязательно):
+  OLIOS_TARGET_PARTITION=/dev/nvme0n1pX
+  OLIOS_ESP_PARTITION=/dev/nvme0n1pY
+  OLIOS_USERNAME=oli
+  OLIOS_INSTALL_MAYONNAISE=1
+  OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=1
+  OLIOS_INSTALL_CAELESTIA_KDE=1
+
+Скрипт не переразмечает диск. Он форматирует только выбранный
+раздел OliOS и не форматирует EFI System Partition Windows.
+HELP
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) DRY_RUN=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) die "Неизвестный параметр: $arg" ;;
+    esac
+done
+
+[[ "$EUID" -eq 0 ]] || die "Запусти установщик из Arch ISO от root."
+[[ -f /etc/arch-release ]] || die "Это не Arch Linux Live. Загрузи официальный Arch ISO."
+[[ -d /sys/firmware/efi ]] || die "Система загружена не в UEFI-режиме. Перезагрузи Arch ISO в UEFI."
+[[ -x /usr/bin/pacman ]] || die "pacman не найден."
+
+mkdir -p /var/log
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+log "OliOS installer v$OLIOS_VERSION"
+log "Проверяю UEFI, интернет и инструменты."
+
+mkdir -p /sys/firmware/efi/efivars
+if ! mountpoint -q /sys/firmware/efi/efivars; then
+    mount -t efivarfs efivarfs /sys/firmware/efi/efivars || die "Не удалось подключить efivarfs; управление UEFI-записями недоступно."
+fi
+
+for var in /sys/firmware/efi/efivars/SecureBoot-*; do
+    [[ -f "$var" ]] || continue
+    secure_boot="$(od -An -t u1 -j4 -N1 "$var" 2>/dev/null | tr -d ' ')"
+    [[ "$secure_boot" != "1" ]] || die "Secure Boot включён. Отключи Secure Boot в BIOS/UEFI и снова запусти установщик."
+    break
+done
+
+curl -fsSI --connect-timeout 8 --max-time 20 https://archlinux.org/ >/dev/null \
+    || die "Нет интернета. Подключись через iwctl или Ethernet и повтори запуск."
+timedatectl set-ntp true >/dev/null 2>&1 || true
+
+log "Устанавливаю инструменты для безопасного определения разделов."
+pacman -Sy --needed --noconfirm jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync
+
+# Enable multilib in the temporary Live environment so pacstrap can install
+# 32-bit Mesa/Vulkan libraries for gaming.
+if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
+    sed -i '/^#\[multilib\]/,/^#Include = \/etc\/pacman.d\/mirrorlist/s/^#//' /etc/pacman.conf
+fi
+grep -q '^\[multilib\]' /etc/pacman.conf || die "Не удалось включить multilib."
+
+PART_JSON="$(lsblk -J -b -o PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,PKNAME)"
+mapfile -t PART_ROWS < <(
+    jq -r '.. | objects | select(.type == "part") |
+      [.path, (.size|tostring), (.fstype // ""), (.parttype // ""),
+       (.label // ""), (.partlabel // ""), (.pkname // "")] | @tsv' <<<"$PART_JSON"
+)
+(("${#PART_ROWS[@]}" > 0)) || die "Не удалось получить список разделов через lsblk."
+
+is_partition() {
+    [[ -b "$1" ]] && [[ "$(lsblk -dnro TYPE "$1" 2>/dev/null | tr -d '[:space:]')" == "part" ]]
+}
+
+partition_is_mounted() {
+    [[ -n "$(findmnt -rn -S "$1" -o TARGET 2>/dev/null || true)" ]]
+}
+
+log "Текущая разметка дисков. Пока ничего не меняется."
+lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,MODEL,MOUNTPOINTS
+
+TARGET=""
+if [[ -n "${OLIOS_TARGET_PARTITION:-}" ]]; then
+    TARGET="$(readlink -f "$OLIOS_TARGET_PARTITION")"
+    is_partition "$TARGET" || die "OLIOS_TARGET_PARTITION должен указывать на существующий раздел, а не на весь диск."
+else
+    TARGET_CANDIDATES=()
+    for row in "${PART_ROWS[@]}"; do
+        IFS=$'\t' read -r p size fs ptype label partlabel pkname <<<"$row"
+        [[ "${ptype,,}" != "$ESP_GUID" ]] || continue
+        case "${fs,,}" in vfat|fat|fat16|fat32|swap) continue ;; esac
+        (( size >= 75*1024*1024*1024 && size <= 100*1024*1024*1024 )) || continue
+        partition_is_mounted "$p" && continue
+        TARGET_CANDIDATES+=("$p")
+    done
+
+    if (("${#TARGET_CANDIDATES[@]}" == 1)); then
+        TARGET="${TARGET_CANDIDATES[0]}"
+        log "Найден единственный раздел подходящего размера (примерно 87,45 GB): $TARGET"
+    elif (("${#TARGET_CANDIDATES[@]}" > 1)); then
+        log "Найдено несколько разделов подходящего размера. Выбери бывший Windows O:."
+        for i in "${!TARGET_CANDIDATES[@]}"; do
+            p="${TARGET_CANDIDATES[$i]}"
+            printf '  %s) %s  %s  %s\n' "$((i+1))" "$p" "$(lsblk -dnro SIZE "$p")" "$(lsblk -dnro FSTYPE "$p")"
+        done
+        read -r -p "Номер раздела OliOS: " choice
+        [[ "$choice" =~ ^[0-9]+$ ]] || die "Неверный номер раздела."
+        (( choice >= 1 && choice <= ${#TARGET_CANDIDATES[@]} )) || die "Номер раздела вне списка."
+        TARGET="${TARGET_CANDIDATES[$((choice-1))]}"
+    else
+        die "Не найден раздел размером 75–100 GiB. Проверь lsblk и запусти с OLIOS_TARGET_PARTITION=/dev/..."
+    fi
+fi
+
+TARGET="$(readlink -f "$TARGET")"
+is_partition "$TARGET" || die "Выбранный объект не является разделом: $TARGET"
+TARGET_TYPE="$(lsblk -dnro PARTTYPE "$TARGET" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+[[ "$TARGET_TYPE" != "$ESP_GUID" ]] || die "Нельзя использовать EFI System Partition как корневой раздел OliOS."
+TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
+case "${TARGET_FS,,}" in vfat|fat|fat16|fat32|swap) die "Выбранный раздел имеет неподходящую файловую систему: $TARGET_FS" ;; esac
+partition_is_mounted "$TARGET" && die "Раздел $TARGET уже смонтирован. Размонтируй его и повтори запуск."
+
+DISK_NAME="$(lsblk -dnro PKNAME "$TARGET" | tr -d '[:space:]')"
+[[ -n "$DISK_NAME" ]] || die "Не удалось определить физический диск для $TARGET."
+DISK="/dev/$DISK_NAME"
+[[ "$(lsblk -dnro PTTYPE "$DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Диск $DISK не использует GPT. Установщик не будет менять таблицу разделов."
+[[ "$(lsblk -dnro RM "$DISK" | tr -d '[:space:]')" == "0" ]] || die "Выбран съёмный диск. Установка на USB/съёмные диски заблокирована."
+[[ "$(lsblk -dnro TRAN "$DISK" | tr -d '[:space:]')" != "usb" ]] || die "Выбран USB-диск, а не внутренний NVMe/SATA-диск."
+
+DISK_MODEL="$(lsblk -dnro MODEL "$DISK" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+TARGET_SIZE="$(lsblk -dnro SIZE "$TARGET" | tr -d '[:space:]')"
+
+log "Проверяю Windows EFI System Partition."
+ESP_SAME_DISK=()
+ESP_OTHER_DISK=()
+
+esp_has_windows_bootloader() {
+    local esp="$1" mounted_at temp_dir found=1
+    mounted_at="$(findmnt -rn -S "$esp" -o TARGET 2>/dev/null | head -n1 || true)"
+    if [[ -n "$mounted_at" ]]; then
+        [[ -f "$mounted_at/EFI/Microsoft/Boot/bootmgfw.efi" ]]
+        return $?
+    fi
+    temp_dir="$(mktemp -d /run/olios-esp-check.XXXXXX)"
+    if mount -t vfat -o ro "$esp" "$temp_dir" 2>/dev/null; then
+        [[ -f "$temp_dir/EFI/Microsoft/Boot/bootmgfw.efi" ]] && found=0
+        umount "$temp_dir" || true
+    fi
+    rmdir "$temp_dir" 2>/dev/null || true
+    return "$found"
+}
+
+for row in "${PART_ROWS[@]}"; do
+    IFS=$'\t' read -r p size fs ptype label partlabel pkname <<<"$row"
+    [[ "${ptype,,}" == "$ESP_GUID" ]] || continue
+    [[ "${fs,,}" == "vfat" ]] || continue
+    partition_is_mounted "$p" && continue
+    if esp_has_windows_bootloader "$p"; then
+        if [[ "$pkname" == "$DISK_NAME" ]]; then
+            ESP_SAME_DISK+=("$p")
+        else
+            ESP_OTHER_DISK+=("$p")
+        fi
+    fi
+done
+
+ESP_CANDIDATES=()
+if (("${#ESP_SAME_DISK[@]}" > 0)); then
+    ESP_CANDIDATES=("${ESP_SAME_DISK[@]}")
+else
+    ESP_CANDIDATES=("${ESP_OTHER_DISK[@]}")
+fi
+(("${#ESP_CANDIDATES[@]}" > 0)) || die "Не найден EFI-раздел с Windows Boot Manager. Ничего не форматировал."
+
+if [[ -n "${OLIOS_ESP_PARTITION:-}" ]]; then
+    ESP="$(readlink -f "$OLIOS_ESP_PARTITION")"
+    is_partition "$ESP" || die "OLIOS_ESP_PARTITION должен быть существующим разделом."
+    found=0
+    for candidate in "${ESP_CANDIDATES[@]}"; do [[ "$candidate" == "$ESP" ]] && found=1; done
+    (( found == 1 )) || die "Выбранный EFI-раздел не содержит Windows Boot Manager."
+elif (("${#ESP_CANDIDATES[@]}" == 1)); then
+    ESP="${ESP_CANDIDATES[0]}"
+else
+    log "Найдено несколько EFI-разделов Windows. Выбери общий EFI-раздел."
+    for i in "${!ESP_CANDIDATES[@]}"; do
+        p="${ESP_CANDIDATES[$i]}"
+        printf '  %s) %s  %s  %s\n' "$((i+1))" "$p" "$(lsblk -dnro SIZE "$p")" "$(lsblk -dnro PKNAME "$p")"
+    done
+    read -r -p "Номер EFI-раздела: " choice
+    [[ "$choice" =~ ^[0-9]+$ ]] || die "Неверный номер EFI-раздела."
+    (( choice >= 1 && choice <= ${#ESP_CANDIDATES[@]} )) || die "Номер EFI-раздела вне списка."
+    ESP="${ESP_CANDIDATES[$((choice-1))]}"
+fi
+
+ESP="$(readlink -f "$ESP")"
+partition_is_mounted "$ESP" && die "EFI-раздел $ESP уже смонтирован в другом месте."
+ESP_PARTNUM="$(lsblk -dnro PARTN "$ESP" | tr -d '[:space:]')"
+ESP_DISK_NAME="$(lsblk -dnro PKNAME "$ESP" | tr -d '[:space:]')"
+ESP_DISK="/dev/$ESP_DISK_NAME"
+[[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Не удалось определить устройство EFI-раздела."
+[[ "$ESP" != "$TARGET" ]] || die "Корневой раздел и EFI-раздел совпали."
+
+printf '\n'
+printf '==================== ПРОВЕРЬ ПЕРЕД ФОРМАТИРОВАНИЕМ ====================\n'
+printf 'Целевой раздел OliOS : %s\n' "$TARGET"
+printf 'Физический диск      : %s (%s)\n' "$DISK" "${DISK_MODEL:-модель не определена}"
+printf 'Размер целевого      : %s\n' "$(numfmt --to=iec --suffix=B "$TARGET_SIZE")"
+printf 'Текущая файловая система : %s\n' "${TARGET_FS:-неизвестно}"
+printf 'Windows EFI          : %s\n' "$ESP"
+printf 'EFI-диск             : %s\n' "$ESP_DISK"
+printf 'Windows loader       : %s/EFI/Microsoft/Boot/bootmgfw.efi (проверен)\n' "$ESP"
+printf 'Файловая система     : ext4 (только на %s)\n' "$TARGET"
+printf 'Таблица разделов     : НЕ ИЗМЕНЯЕТСЯ\n'
+printf 'Windows EFI-файлы    : НЕ ФОРМАТИРУЮТСЯ И НЕ УДАЛЯЮТСЯ\n'
+printf '======================================================================\n\n'
+
+if (( DRY_RUN )); then
+    ok "Проверка завершена. --dry-run: никаких изменений не внесено."
+    exit 0
+fi
+
+if [[ -n "${OLIOS_USERNAME:-}" ]]; then
+    USERNAME="$OLIOS_USERNAME"
+else
+    read -r -p "Имя пользователя OliOS [oli]: " USERNAME
+    USERNAME="${USERNAME:-oli}"
+fi
+[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Некорректное имя пользователя."
+[[ "$USERNAME" != "root" ]] || die "Нельзя использовать root как обычного пользователя."
+
+PASSWORD=""
+PASSWORD_CONFIRM=""
+while :; do
+    read -r -s -p "Пароль пользователя $USERNAME (не менее 8 символов): " PASSWORD
+    printf '\n'
+    [[ ${#PASSWORD} -ge 8 ]] || { warn "Пароль слишком короткий."; continue; }
+    read -r -s -p "Повтори пароль: " PASSWORD_CONFIRM
+    printf '\n'
+    [[ "$PASSWORD" == "$PASSWORD_CONFIRM" ]] && break
+    warn "Пароли не совпадают."
+done
+unset PASSWORD_CONFIRM
+
+read -r -p "Для очистки ТОЛЬКО $TARGET введи точно: FORMAT $TARGET : " FORMAT_CONFIRM
+[[ "$FORMAT_CONFIRM" == "FORMAT $TARGET" ]] || die "Подтверждение не совпало. Ничего не форматировалось."
+
+[[ ! -e "$MNT/var/lib/pacman/local" ]] || die "$MNT уже содержит установленную систему. Очисти /mnt вручную перед установкой."
+mountpoint -q "$MNT" && die "$MNT уже смонтирован. Размонтируй его перед запуском."
+
+log "Форматирую только $TARGET в ext4."
+wipefs --all --force "$TARGET"
+mkfs.ext4 -F -L OliOS "$TARGET"
+
+mkdir -p "$MNT" "$ESP_MNT"
+mount "$TARGET" "$MNT"
+mount "$ESP" "$ESP_MNT"
+
+log "Устанавливаю Arch Linux и графическую основу OliOS."
+PACKAGES=(
+    base linux linux-firmware intel-ucode linux-headers
+    base-devel sudo git curl wget rsync
+    networkmanager iwd
+    plasma-meta plasma-workspace sddm sddm-kcm konsole
+    qt6-wayland xorg-xwayland
+    refind efibootmgr dosfstools e2fsprogs ntfs-3g
+    flatpak
+    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
+    bluez bluez-utils cups avahi
+    mesa vulkan-radeon vulkan-icd-loader lib32-mesa lib32-vulkan-radeon lib32-vulkan-icd-loader
+    libva-mesa-driver mesa-vdpau xf86-video-amdgpu intel-media-driver
+    xdg-utils xdg-user-dirs
+    noto-fonts noto-fonts-cjk noto-fonts-emoji
+    ttf-jetbrains-mono-nerd ttf-material-symbols-variable
+    cmake ninja pkgconf extra-cmake-modules qt6-tools
+    qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat
+    kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem
+    networkmanager-qt pulseaudio-qt libpipewire aubio libqalculate lm_sensors
+    libx11 protobuf openssl libpulse ffmpeg sdl3 shaderc fontconfig
+)
+pacstrap -K "$MNT" "${PACKAGES[@]}"
+
+cp /etc/pacman.conf "$MNT/etc/pacman.conf"
+cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
+grep -q '^\[multilib\]' "$MNT/etc/pacman.conf" || die "В целевой pacman.conf не активирован multilib."
+
+log "Создаю fstab по UUID. Windows ESP подключается в /efi и не форматируется."
+genfstab -U "$MNT" > "$MNT/etc/fstab"
+grep -q ' /efi ' "$MNT/etc/fstab" || die "EFI-раздел не попал в fstab."
+
+log "Настраиваю OliOS, пользователя, локаль и системные службы."
+arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" <<'CHROOT'
+set -Eeuo pipefail
+USERNAME="$1"
+
+ln -sf /usr/share/zoneinfo/Europe/Moscow /etc/localtime
+hwclock --systohc
+
+sed -i 's/^#ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
+sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen
+cat > /etc/locale.conf <<'EOF'
+LANG=ru_RU.UTF-8
+LC_MESSAGES=ru_RU.UTF-8
+EOF
+cat > /etc/vconsole.conf <<'EOF'
+KEYMAP=us
+EOF
+
+echo "olios" > /etc/hostname
+cat > /etc/hosts <<'EOF'
+127.0.0.1 localhost
+::1       localhost
+127.0.1.1 olios.localdomain olios
+EOF
+
+getent group wheel >/dev/null || groupadd wheel
+useradd --create-home --groups wheel --shell /bin/bash "$USERNAME"
+cat > /etc/sudoers.d/10-wheel <<'EOF'
+%wheel ALL=(ALL:ALL) ALL
+EOF
+chmod 0440 /etc/sudoers.d/10-wheel
+visudo -cf /etc/sudoers.d/10-wheel
+passwd --lock root
+systemctl enable NetworkManager.service
+systemctl enable sddm.service
+systemctl enable bluetooth.service
+systemctl enable cups.service
+systemctl enable avahi-daemon.service
+systemctl enable systemd-timesyncd.service
+systemctl set-default graphical.target
+CHROOT
+
+printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd
+unset PASSWORD
+
+log "Добавляю Flathub."
+arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo
+
+ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
+[[ -n "$ROOT_UUID" ]] || die "Не удалось получить UUID ext4-раздела."
+cat > "$MNT/boot/refind_linux.conf" <<EOF
+"Boot OliOS" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux.img"
+"Boot OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-fallback.img"
+EOF
+
+log "Устанавливаю rEFInd и ext4-драйвер на Windows EFI без форматирования."
+REFIND_SOURCE="$MNT/usr/share/refind"
+REFIND_DIR="$ESP_MNT/EFI/refind"
+[[ -f "$REFIND_SOURCE/refind_x64.efi" ]] || die "Пакет refind не содержит refind_x64.efi."
+EXT4_DRIVER="$(find "$REFIND_SOURCE/drivers_x64" -maxdepth 1 -type f -iname 'ext4_x64.efi' -print -quit 2>/dev/null || true)"
+[[ -n "$EXT4_DRIVER" ]] || die "Не найден ext4_x64.efi. rEFInd не будет установлен без драйвера."
+
+if [[ -d "$REFIND_DIR" ]]; then
+    BACKUP_DIR="$ESP_MNT/EFI/refind-backup-$(date +%Y%m%d-%H%M%S)"
+    log "Найдена старая папка rEFInd. Сохраняю копию в $BACKUP_DIR."
+    cp -a "$REFIND_DIR" "$BACKUP_DIR"
+fi
+
+mkdir -p "$REFIND_DIR/drivers_x64"
+install -m 0644 "$REFIND_SOURCE/refind_x64.efi" "$REFIND_DIR/refind_x64.efi"
+install -m 0644 "$EXT4_DRIVER" "$REFIND_DIR/drivers_x64/ext4_x64.efi"
+
+if [[ ! -f "$REFIND_DIR/refind.conf" ]]; then
+    [[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "Не найден refind.conf-sample."
+    install -m 0644 "$REFIND_SOURCE/refind.conf-sample" "$REFIND_DIR/refind.conf"
+fi
+
+WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
+THEME_DIR="$REFIND_DIR/themes/rEFInd-glassy"
+mkdir -p "$THEME_DIR"
+curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz"
+tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_DIR"
+
+if grep -Eq '^[[:space:]]*extra_kernel_version_strings[[:space:]]' "$REFIND_DIR/refind.conf"; then
+    sed -i -E 's/^[[:space:]]*extra_kernel_version_strings[[:space:]].*/extra_kernel_version_strings linux/' "$REFIND_DIR/refind.conf"
+else
+    printf '\nextra_kernel_version_strings linux\n' >> "$REFIND_DIR/refind.conf"
+fi
+if grep -Eq '^[[:space:]]*timeout[[:space:]]' "$REFIND_DIR/refind.conf"; then
+    sed -i -E 's/^[[:space:]]*timeout[[:space:]].*/timeout 8/' "$REFIND_DIR/refind.conf"
+else
+    printf '\ntimeout 8\n' >> "$REFIND_DIR/refind.conf"
+fi
+if ! grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf"; then
+    printf '\n# OliOS Glassy theme\ninclude themes/rEFInd-glassy/theme.conf\n' >> "$REFIND_DIR/refind.conf"
+fi
+if ! grep -Eq '^[[:space:]]*scanfor[[:space:]]' "$REFIND_DIR/refind.conf"; then
+    printf '\nscanfor internal,external,optical\n' >> "$REFIND_DIR/refind.conf"
+fi
+
+log "Создаю отдельную UEFI-запись OliOS rEFInd. Windows Boot Manager не удаляется."
+efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" \
+    --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd' --unicode
+
+log "Проверяю и предлагаю удалить старые UEFI-записи Linux."
+BOOT_CURRENT="$(efibootmgr | sed -n 's/^BootCurrent: //p' | tr -d '[:space:]')"
+mapfile -t BOOT_LINES < <(efibootmgr -v | grep -E '^Boot[0-9A-Fa-f]{4}\*?[[:space:]]+' || true)
+OLD_IDS=()
+OLD_LABELS=()
+for line in "${BOOT_LINES[@]}"; do
+    id="${line:4:4}"
+    [[ "$id" != "$BOOT_CURRENT" ]] || continue
+    label="$(sed -E 's/^Boot[[:xdigit:]]{4}\*?[[:space:]]+//; s/[[:space:]]+HD\(.*$//; s/[[:space:]]+File\(.*$//' <<<"$line")"
+    case "${label,,}" in *windows*|*microsoft*|*refind*|*olios*) continue ;; esac
+    case "${label,,}" in
+        *arch*|*grub*|*ubuntu*|*debian*|*fedora*|*manjaro*|*opensuse*|*cachyos*|*endeavour*|*garuda*|*nixos*|*pop!*|*kali*|*mint*|*linux\ boot\ manager*)
+            OLD_IDS+=("$id")
+            OLD_LABELS+=("$label")
+            ;;
+    esac
+done
+
+if (("${#OLD_IDS[@]}" == 0)); then
+    log "Старых UEFI-записей с известными Linux-метками не найдено."
+else
+    printf '\nНайдены возможные старые записи Linux:\n'
+    for i in "${!OLD_IDS[@]}"; do
+        printf '  Boot%s  %s\n' "${OLD_IDS[$i]}" "${OLD_LABELS[$i]}"
+    done
+    printf '\nУдаление затрагивает только выбранную запись UEFI NVRAM, не файлы на EFI-разделе.\n'
+    for i in "${!OLD_IDS[@]}"; do
+        read -r -p "Удалить Boot${OLD_IDS[$i]} (${OLD_LABELS[$i]})? [y/N] " remove_answer
+        case "${remove_answer,,}" in
+            y|yes|д|да)
+                if efibootmgr --bootnum "${OLD_IDS[$i]}" --delete-bootnum; then
+                    ok "Удалена UEFI-запись Boot${OLD_IDS[$i]}."
+                else
+                    warn "Не удалось удалить Boot${OLD_IDS[$i]}."
+                fi
+                ;;
+            *) log "Оставляю Boot${OLD_IDS[$i]} без изменений." ;;
+        esac
+    done
+fi
+
+log "Устанавливаю дополнительные компоненты OliOS."
+COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
+curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT"
+chmod 700 "$COMPONENT_SCRIPT"
+if ! OLIOS_INSTALL_MAYONNAISE="${OLIOS_INSTALL_MAYONNAISE:-1}" \
+     OLIOS_INSTALL_CAELESTIA_LOCKSCREEN="${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" \
+     OLIOS_INSTALL_CAELESTIA_KDE="${OLIOS_INSTALL_CAELESTIA_KDE:-1}" \
+     MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
+     OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
+     bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
+    warn "Один или несколько необязательных компонентов не установились. Базовая OliOS сохранена; смотри журналы в /var/log целевой системы."
+fi
+
+mkdir -p "$MNT/var/log"
+cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
+sync
+
+ok "Установка OliOS завершена."
+printf '\nСистема: OliOS\nПользователь: %s\nКорневой раздел: %s\nWindows EFI: %s (не форматировался)\nЗагрузчик: OliOS rEFInd + Glassy\nЖурнал: /var/log/olios-install.log\n' \
+    "$USERNAME" "$TARGET" "$ESP"
+
+if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
+    rm -rf "$WORK_DIR"
+fi
+
+read -r -p "Размонтировать разделы и перезагрузить компьютер сейчас? [Y/n] " reboot_answer
+case "${reboot_answer,,}" in
+    n|no|н|нет)
+        log "Оставляю систему смонтированной в /mnt. Для завершения вручную выполни: umount -R /mnt"
+        ;;
+    *)
+        sync
+        umount -R "$MNT"
+        reboot
+        ;;
+esac
