@@ -54,13 +54,16 @@ if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
             if arch-chroot "$TARGET_ROOT" runuser -u "$TARGET_USER" -- env HOME="$USER_HOME" bash -s <<'MIME'
 set -euo pipefail
 xdg-mime default io.github.egely1337.Mayonnaise.Finder.desktop inode/directory
-for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do
+
+# Keep these lists aligned with the MimeType entries in the pinned upstream
+# .desktop files. Do not assign unsupported WebP/TIFF formats to Mayo Photos.
+for mime in image/jpeg image/png image/gif image/bmp image/x-tga image/x-portable-pixmap; do
     xdg-mime default io.github.egely1337.Mayonnaise.Photos.desktop "$mime"
 done
-for mime in video/mp4 video/webm video/x-matroska video/x-msvideo video/quicktime; do
+for mime in video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo video/mpeg video/ogg video/mp2t video/x-m4v application/x-subrip; do
     xdg-mime default io.github.egely1337.Mayonnaise.VideoPlayer.desktop "$mime"
 done
-for mime in audio/mpeg audio/flac audio/ogg audio/wav audio/mp4 audio/aac; do
+for mime in audio/mpeg audio/flac audio/x-flac audio/ogg audio/x-vorbis+ogg audio/opus audio/mp4 audio/x-m4a audio/aac audio/x-wav audio/x-aiff audio/x-ape audio/x-wavpack; do
     xdg-mime default io.github.egely1337.Mayonnaise.Music.desktop "$mime"
 done
 MIME
