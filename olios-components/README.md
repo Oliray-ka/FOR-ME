@@ -29,8 +29,7 @@ bash /tmp/olios-install-components.sh /mnt oli
 По умолчанию:
 
 - русифицированный Mayonnaise как pacman-пакет;
-- standalone пакет Lock Screen по умолчанию пропущен: полный Caelestia KDE встраивает OliOS overlay в полноценный shell package.
-- подготовка полной Caelestia KDE: на первом графическом входе пользователя откроется официальный мастер установки оболочки.
+- полный Caelestia KDE подготавливается для первого графического входа; OliOS Lock Screen встраивается в его полный shell package. Отдельный lockscreen-пакет по умолчанию не собирается и не активируется. на первом графическом входе пользователя откроется официальный мастер установки оболочки.
 
 Специальные шрифты Material Symbols Rounded и JetBrains Mono Nerd входят в базовый набор OliOS. Полный Caelestia setup также добавляет свой набор AUR-зависимостей.
 
