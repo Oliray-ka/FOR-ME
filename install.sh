@@ -503,7 +503,6 @@ passwd --lock root
 # deliberately uses SDDM. Never leave both display-manager services enabled.
 systemctl disable plasmalogin.service >/dev/null 2>&1 || true
 systemctl enable sddm.service
-systemctl disable plasmalogin.service >/dev/null 2>&1 || true
 systemctl enable NetworkManager.service
 # NetworkManager manages its iwd backend itself; do not enable iwd.service separately.
 systemctl disable iwd.service >/dev/null 2>&1 || true
