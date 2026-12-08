@@ -97,7 +97,7 @@ curl -fsSI --connect-timeout 8 --max-time 20 https://archlinux.org/ >/dev/null \
 timedatectl set-ntp true >/dev/null 2>&1 || true
 
 log "Устанавливаю инструменты для безопасного определения разделов."
-pacman -Sy --needed --noconfirm jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync
+pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync
 
 # Enable multilib in the temporary Live environment so pacstrap can install
 # 32-bit Mesa/Vulkan libraries for gaming.
@@ -343,13 +343,13 @@ PACKAGES=(
     flatpak
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
     bluez bluez-utils cups avahi
-    mesa vulkan-radeon vulkan-icd-loader lib32-mesa lib32-vulkan-radeon lib32-vulkan-icd-loader
-    xf86-video-amdgpu intel-media-driver
+    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
+    vulkan-intel lib32-vulkan-intel xf86-video-amdgpu intel-media-driver
     xdg-utils xdg-user-dirs
     noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
     ttf-jetbrains-mono-nerd ttf-material-symbols-variable
     cmake ninja pkgconf extra-cmake-modules qt6-tools
-    qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat
+    qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia
     kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem
     networkmanager-qt pulseaudio-qt libpipewire aubio libqalculate lm_sensors
     libx11 protobuf openssl libpulse ffmpeg sdl3 shaderc fontconfig
