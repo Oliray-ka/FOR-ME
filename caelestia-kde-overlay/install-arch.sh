@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
-TARGET_USER="\${OLIOS_CAELESTIA_USER:-}"
+TARGET_USER="${OLIOS_CAELESTIA_USER:-}"
 OVERLAY_DIR="/usr/share/olios/caelestia-lockscreen-overlay"
 LOG="/var/log/olios-caelestia-kde-stage.log"
 
