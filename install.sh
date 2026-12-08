@@ -96,6 +96,11 @@ mkdir -p /sys/firmware/efi/efivars
 if ! mountpoint -q /sys/firmware/efi/efivars; then
     mount -t efivarfs efivarfs /sys/firmware/efi/efivars || die "Не удалось подключить efivarfs; управление UEFI-записями недоступно."
 fi
+EFIVARS_OPTIONS="$(findmnt -rn -o OPTIONS /sys/firmware/efi/efivars 2>/dev/null || true)"
+[[ ",$EFIVARS_OPTIONS," == *,rw,* ]] || die "UEFI NVRAM смонтирована только для чтения; не буду устанавливать систему без возможности проверить загрузочную запись."
+efibootmgr -v >/tmp/olios-efiboot-preflight.txt 2>&1 || die "efibootmgr не может прочитать UEFI NVRAM."
+grep -q '^BootCurrent: ' /tmp/olios-efiboot-preflight.txt || die "UEFI не сообщает BootCurrent; установка загрузчика будет небезопасна."
+grep -q '^BootOrder: ' /tmp/olios-efiboot-preflight.txt || die "UEFI не сообщает BootOrder; остановка до форматирования."
 
 for var in /sys/firmware/efi/efivars/SecureBoot-*; do
     [[ -f "$var" ]] || continue
@@ -399,6 +404,12 @@ curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GL
 tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
 [[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "Архив rEFInd Glassy повреждён или имеет неожиданный формат. Ничего не форматировалось."
 
+log "Проверяю содержимое Arch-пакета rEFInd до форматирования."
+pacman -Sw --needed --noconfirm refind || die "Не удалось скачать пакет rEFInd. Раздел OliOS ещё не форматировался."
+REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+[[ -n "$REFIND_PACKAGE" && -f "$REFIND_PACKAGE" ]] || die "Пакет rEFInd не появился в pacman cache."
+bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' || die "В пакете rEFInd нет ext4_x64.efi. Установка остановлена до форматирования."
+
 COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
 COMPONENTS_AVAILABLE=0
 if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT"; then
@@ -490,6 +501,7 @@ install -d /etc/NetworkManager/conf.d
 cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'EOF'
 [device]
 wifi.backend=iwd
+wifi.iwd.autoconnect=false
 EOF
 
 cat > /etc/sudoers.d/10-wheel <<'EOF'
