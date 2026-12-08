@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OliOS one-command installer for the official Arch Linux ISO.
-# Run: bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh)
+# Run: curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 set -Eeuo pipefail
 
 OLIOS_VERSION="0.1.0"
@@ -31,7 +31,7 @@ usage() {
 OliOS installer
 
 Запуск из официального Arch Linux ISO:
-  bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh)
+  curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 
 Опции:
   --dry-run   Проверить окружение и выбрать разделы, ничего не форматировать.
@@ -102,8 +102,8 @@ grep -q '^\[multilib\]' /etc/pacman.conf || die "Не удалось включ�
 PART_JSON="$(lsblk -J -b -o PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,PKNAME)"
 mapfile -t PART_ROWS < <(
     jq -r '.. | objects | select(.type == "part") |
-      [.path, (.size|tostring), (.fstype // ""), (.parttype // ""),
-       (.label // ""), (.partlabel // ""), (.pkname // "")] | @tsv' <<<"$PART_JSON"
+      [.path, (.size|tostring), (.fstype // "-"), (.parttype // "-"),
+       (.label // "-"), (.partlabel // "-"), (.pkname // "-")] | @tsv' <<<"$PART_JSON"
 )
 (( ${#PART_ROWS[@]} > 0 )) || die "Не удалось получить список разделов через lsblk."
 
@@ -280,6 +280,14 @@ while :; do
 done
 unset PASSWORD_CONFIRM
 
+TIMEZONE="${OLIOS_TIMEZONE:-}"
+if [[ -z "$TIMEZONE" ]]; then
+    read -r -p "Часовой пояс [Europe/Moscow]: " TIMEZONE
+    TIMEZONE="${TIMEZONE:-Europe/Moscow}"
+fi
+[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Некорректный формат часового пояса."
+[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Часовой пояс $TIMEZONE не найден."
+
 read -r -p "Для очистки ТОЛЬКО $TARGET введи точно: FORMAT $TARGET : " FORMAT_CONFIRM
 [[ "$FORMAT_CONFIRM" == "FORMAT $TARGET" ]] || die "Подтверждение не совпало. Ничего не форматировалось."
 
@@ -308,7 +316,7 @@ PACKAGES=(
     mesa vulkan-radeon vulkan-icd-loader lib32-mesa lib32-vulkan-radeon lib32-vulkan-icd-loader
     xf86-video-amdgpu intel-media-driver
     xdg-utils xdg-user-dirs
-    noto-fonts noto-fonts-cjk noto-fonts-emoji
+    noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
     ttf-jetbrains-mono-nerd ttf-material-symbols-variable
     cmake ninja pkgconf extra-cmake-modules qt6-tools
     qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat
@@ -327,11 +335,12 @@ genfstab -U "$MNT" > "$MNT/etc/fstab"
 grep -q ' /efi ' "$MNT/etc/fstab" || die "EFI-раздел не попал в fstab."
 
 log "Настраиваю OliOS, пользователя, локаль и системные службы."
-arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" <<'CHROOT'
+arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" <<'CHROOT'
 set -Eeuo pipefail
 USERNAME="$1"
+TIMEZONE="$2"
 
-ln -sf /usr/share/zoneinfo/Europe/Moscow /etc/localtime
+ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 hwclock --systohc
 
 sed -i 's/^#ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
