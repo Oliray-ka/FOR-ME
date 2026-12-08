@@ -466,6 +466,38 @@ DM_TARGET="$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null
 }
 CHROOT
 
+# Preserve Wi-Fi profiles created in the Arch Live environment. iwd keeps its
+# network profiles under /var/lib/iwd; copy them with root-only permissions so
+# NetworkManager+iwd can reconnect after the first reboot. Saved NM keyfiles are
+# copied too when the live session used NetworkManager instead of iwctl.
+if [[ -d /var/lib/iwd ]]; then
+    shopt -s nullglob
+    IWD_PROFILES=(/var/lib/iwd/*.psk /var/lib/iwd/*.open /var/lib/iwd/*.8021x)
+    if (( ${#IWD_PROFILES[@]} > 0 )); then
+        install -d -m 0700 -o root -g root "$MNT/var/lib/iwd"
+        for profile in "${IWD_PROFILES[@]}"; do
+            [[ -f "$profile" ]] || continue
+            install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
+        done
+        log "Сохранены Wi-Fi-профили iwd из Live-среды (секреты доступны только root)."
+    fi
+    shopt -u nullglob
+fi
+
+if [[ -d /etc/NetworkManager/system-connections ]]; then
+    shopt -s nullglob
+    NM_PROFILES=(/etc/NetworkManager/system-connections/*.nmconnection)
+    if (( ${#NM_PROFILES[@]} > 0 )); then
+        install -d -m 0700 -o root -g root "$MNT/etc/NetworkManager/system-connections"
+        for profile in "${NM_PROFILES[@]}"; do
+            [[ -f "$profile" ]] || continue
+            install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
+        done
+        log "Сохранены профили NetworkManager из Live-среды."
+    fi
+    shopt -u nullglob
+fi
+
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd
 unset PASSWORD
 
