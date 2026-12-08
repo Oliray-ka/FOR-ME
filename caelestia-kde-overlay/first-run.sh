@@ -86,9 +86,9 @@ GREETER="$CHECKOUT/src/kde/shells/caelestia.desktop"
 [[ -f "$GREETER/contents/lockscreen/components/ShellCall.qml" ]] || die "В upstream lockscreen не найден ShellCall.qml."
 
 log "Встраиваю OliOS Lock Screen в пакет Caelestia..."
-install -Dm644 "$OVERLAY/metadata.json" "$GREETER/metadata.json"
-sed -i 's/"Id": "olios-caelestia.desktop"/"Id": "caelestia.desktop"/' "$GREETER/metadata.json"
-grep -Fq '"Id": "caelestia.desktop"' "$GREETER/metadata.json" || die "Не удалось установить правильный package ID lockscreen."
+# Preserve the pinned upstream package metadata (the complete Plasma greeter
+# identity is already caelestia.desktop); replace only the OliOS-specific QML.
+grep -Fq '"Id": "caelestia.desktop"' "$GREETER/metadata.json" || die "Неожиданный upstream package ID lockscreen."
 install -Dm644 "$OVERLAY/contents/lockscreen/LockScreenConfig.qml" "$GREETER/contents/lockscreen/LockScreenConfig.qml"
 install -Dm644 "$OVERLAY/contents/lockscreen/components/ShellCall.qml" "$GREETER/contents/lockscreen/components/ShellCall.qml"
 grep -Fq '/usr/bin/olios-caelestia-shell-ipc' "$GREETER/contents/lockscreen/components/ShellCall.qml" || die "OliOS ShellCall adapter не подключён."
