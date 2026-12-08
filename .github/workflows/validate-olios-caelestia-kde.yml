@@ -57,9 +57,9 @@ jobs:
 
               test -f "$upstream/scripts/setup.sh"
               grep -Fq "[installer] done (success)" "$upstream/installer/tui/main.cpp"
-              grep -Fq 'INSTALLER (EXITED|FAILED)' caelestia-kde-overlay/first-run.sh
-              grep -Fq 'INSTALLER EXITED PREMATURELY' "$upstream/scripts/setup.sh"
-              grep -Fq 'INSTALLER EXITED UNEXPECTEDLY' "$upstream/scripts/setup.sh"
+              grep -Fq "INSTALLER (EXITED|FAILED)" caelestia-kde-overlay/first-run.sh
+              grep -Fq "INSTALLER EXITED PREMATURELY" "$upstream/scripts/setup.sh"
+              grep -Fq "INSTALLER EXITED UNEXPECTEDLY" "$upstream/scripts/setup.sh"
               grep -Fq "install_lockscreen_greeter" "$upstream/scripts/08-build-shell.sh"
               grep -Fq "ShellPackage" "$upstream/scripts/08-build-shell.sh"
               test -f "$greeter/contents/lockscreen/LockScreenConfig.qml"
