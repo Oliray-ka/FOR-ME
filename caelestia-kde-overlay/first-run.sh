@@ -104,10 +104,12 @@ CAELESTIA_BUILD_JOBS="${CAELESTIA_BUILD_JOBS:-2}" MAKEFLAGS="${MAKEFLAGS:--j2}" 
 status=${PIPESTATUS[0]}
 set -e
 
-# The upstream TUI can exit from its welcome screen with status 0. Only its
-# final success marker proves Runner completed all configured installation steps.
-if (( status == 0 )) && ! grep -Fq '[installer] done (success)' "$SETUP_LOG"; then
-    log "Мастер завершился без финального маркера успеха: возможно, ты вышел до установки."
+# setup.sh captures the TUI binary's stderr into a private temporary file,
+# checks its [installer] done (success) marker itself, then removes that file.
+# An early/cancelled TUI exit is reported on setup.sh stdout with one of these
+# diagnostics; the outer wrapper can reliably detect those after the prompt.
+if (( status == 0 )) && grep -Eq 'INSTALLER (EXITED|FAILED)' "$SETUP_LOG"; then
+    log "Официальный мастер сообщил, что установка не дошла до успешного завершения."
     status=1
 fi
 
