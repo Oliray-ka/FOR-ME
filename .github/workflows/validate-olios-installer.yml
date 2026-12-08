@@ -51,6 +51,16 @@ jobs:
               ! grep -Eq "sgdisk|parted|fdisk" install.sh
               grep -Fq "EFI/Microsoft/Boot/bootmgfw.efi" install.sh
               grep -Fq "Windows EFI-файлы" install.sh
+              grep -Fq "20 * 1024 * 1024 + ESP_OLD_REFIND_BYTES" install.sh
+              grep -Fq "systemctl disable plasmalogin.service" install.sh
+              grep -Fq "systemctl enable sddm.service" install.sh
+              grep -Fq "display-manager.service" install.sh
+              grep -Fq "KEEP_TARGET_MOUNTS=1" install.sh
+              grep -Fq "CAELESTIA_BUILD_JOBS=${CAELESTIA_BUILD_JOBS:-2}" caelestia-kde-overlay/first-run.sh
+
+              # Resolve the disposable Live-environment tools as well.
+              pacman -Sp --print-format "%n" -- archlinux-keyring jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync >/tmp/olios-live-tools.txt
+              test -s /tmp/olios-live-tools.txt
 
               # Resolve every package in the actual installer array against the
               # current official Arch repositories (including multilib).
