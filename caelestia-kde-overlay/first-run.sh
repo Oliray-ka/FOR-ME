@@ -97,10 +97,21 @@ log "Запускаю официальный интерактивный уста
 log "Он установит полную оболочку, затем upstream установит этот lockscreen и выберет caelestia.desktop."
 log "Проверь предлагаемые приложения и SDDM-настройки в мастере. rEFInd остаётся загрузчиком OliOS."
 cd "$CHECKOUT"
+SETUP_LOG_OFFSET="$(wc -c < "$LOG")"
 set +e
 CAELESTIA_BUILD_JOBS="${CAELESTIA_BUILD_JOBS:-2}" MAKEFLAGS="${MAKEFLAGS:--j2}" CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}" bash scripts/setup.sh
 status=$?
 set -e
+
+# The upstream TUI can exit from its welcome screen with status 0. Only its
+# final success marker proves Runner completed all configured installation steps.
+SETUP_LOG_TAIL="$(mktemp)"
+tail -c +$((SETUP_LOG_OFFSET + 1)) "$LOG" > "$SETUP_LOG_TAIL"
+if (( status == 0 )) && ! grep -Fq '[installer] done (success)' "$SETUP_LOG_TAIL"; then
+    log "Мастер завершился без финального маркера успеха: возможно, ты вышел до установки."
+    status=1
+fi
+rm -f "$SETUP_LOG_TAIL"
 
 if (( status == 0 )); then
     rm -f "$AUTOSTART" "$AUTOSTART_DISABLED"
