@@ -12,6 +12,16 @@ ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
 DRY_RUN=0
+TARGET_MOUNTED_BY_SCRIPT=0
+
+cleanup_target_mounts() {
+    if (( TARGET_MOUNTED_BY_SCRIPT )); then
+        if mountpoint -q "$MNT"; then
+            umount -R "$MNT" || warn "Не удалось автоматически размонтировать /mnt. Выполни: umount -R /mnt"
+        fi
+        TARGET_MOUNTED_BY_SCRIPT=0
+    fi
+}
 
 log()  { printf '\n[OliOS] %s\n' "$*"; }
 ok()   { printf '\n[OliOS OK] %s\n' "$*"; }
@@ -300,6 +310,7 @@ mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file 
 
 mkdir -p "$MNT" "$ESP_MNT"
 mount "$TARGET" "$MNT"
+TARGET_MOUNTED_BY_SCRIPT=1
 mount "$ESP" "$ESP_MNT"
 
 log "Устанавливаю Arch Linux и графическую основу OliOS."
@@ -425,23 +436,26 @@ if [[ -d "$REFIND_DIR" ]]; then
     cp -a "$REFIND_DIR" "$BACKUP_DIR"
 fi
 
-mkdir -p "$REFIND_DIR/drivers_x64"
+# Start from a clean known-good config and only the single ext4 driver needed
+# for OliOS. The old installation remains available in the backup directory.
+[[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "Не найден refind.conf-sample."
+install -d "$REFIND_DIR"
 install -m 0644 "$REFIND_SOURCE/refind_x64.efi" "$REFIND_DIR/refind_x64.efi"
+install -m 0644 "$REFIND_SOURCE/refind.conf-sample" "$REFIND_DIR/refind.conf"
+
+rm -rf "$REFIND_DIR/drivers_x64" "$REFIND_DIR/icons" "$REFIND_DIR/fonts"
+mkdir -p "$REFIND_DIR/drivers_x64"
 install -m 0644 "$EXT4_DRIVER" "$REFIND_DIR/drivers_x64/ext4_x64.efi"
-# Copy upstream icon/font resources too: the Glassy theme overrides its own
-# banner, selection artwork and text font, while rEFInd still needs its defaults.
+
+# Copy stock icon/font resources; Glassy supplies its own theme artwork.
 for asset_dir in icons fonts; do
     [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "В пакете rEFInd отсутствует каталог $asset_dir."
     cp -a "$REFIND_SOURCE/$asset_dir" "$REFIND_DIR/"
 done
 
-if [[ ! -f "$REFIND_DIR/refind.conf" ]]; then
-    [[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "Не найден refind.conf-sample."
-    install -m 0644 "$REFIND_SOURCE/refind.conf-sample" "$REFIND_DIR/refind.conf"
-fi
-
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 THEME_DIR="$REFIND_DIR/themes/rEFInd-glassy"
+rm -rf "$THEME_DIR"
 mkdir -p "$THEME_DIR"
 curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz"
 tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_DIR"
