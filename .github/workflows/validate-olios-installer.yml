@@ -87,7 +87,7 @@ jobs:
               pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" >/tmp/olios-package-plan.txt
               test -s /tmp/olios-package-plan.txt
               pacman -Sw --needed --noconfirm refind
-              refind_pkg="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name "refind-*.pkg.tar.*" -printf "%T@ %p\\n" | sort -nr | head -n1 | cut -d" " -f2-)"
+              refind_pkg="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name "refind-*.pkg.tar.*" ! -name "*.sig" -printf "%T@ %p\\n" | sort -nr | head -n1 | cut -d" " -f2-)"
               test -n "$refind_pkg"
               bsdtar -tf "$refind_pkg" | grep -Fq "usr/share/refind/drivers_x64/ext4_x64.efi"
               echo "Resolved $(wc -l </tmp/olios-package-plan.txt) OliOS target packages and checked rEFInd ext4 driver."
