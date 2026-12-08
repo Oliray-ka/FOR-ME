@@ -1,6 +1,6 @@
 # OliOS Caelestia KDE Lock Screen
 
-OliOS-адаптация экрана блокировки Caelestia KDE. Может устанавливаться отдельно как fallback или встраиваться в полную Caelestia KDE.
+OliOS-адаптация экрана блокировки Caelestia KDE. Поддерживаемый сценарий — встраивание в полную Caelestia KDE. Отдельная установка пакета не активирует его.
 
 ## Что именно устанавливается
 
@@ -27,7 +27,7 @@ curl -fsSL \
 bash /tmp/install-caelestia-lockscreen.sh /mnt <username>
 ```
 
-Команда принимает уже существующего пользователя целевой системы. Скрипт собирает и устанавливает пакет через pacman, после чего включает локскрин только для указанного пользователя.
+Команда принимает уже существующего пользователя целевой системы. Скрипт собирает и устанавливает пакет через pacman, но намеренно НЕ переключает на него Plasma ShellPackage.
 
 При вызове из основного установщика можно использовать:
 
@@ -47,19 +47,13 @@ curl -fsSL \
 sudo OLIOS_LOCKSCREEN_USER="$USER" bash /tmp/install-caelestia-lockscreen.sh
 ```
 
-## Ручное включение / отключение
+## Включение
 
-Включить для существующего пользователя:
+Не включай standalone-пакет через `ShellPackage`: в KDE эта настройка выбирает **всю оболочку Plasma**, а standalone-пакет содержит только QML экрана блокировки. Его выбор может оставить рабочий стол без `main.qml` и обычной панели.
 
-```bash
-sudo bash enable-for-user.sh <username>
-```
+В OliOS overlay автоматически встраивается в полную upstream Caelestia KDE при первом графическом входе через `/usr/local/bin/olios-caelestia-first-run`. Только полный пакет `caelestia.desktop` переключается в `ShellPackage`.
 
-Отключить и вернуть стандартную оболочку блокировки Breeze:
-
-```bash
-kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
-```
+`enable-for-user.sh` намеренно завершается с предупреждением и не меняет конфигурацию Plasma.
 
 ## Важные ограничения
 
@@ -74,4 +68,4 @@ kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
 - Проект: https://github.com/caelestia-kde/caelestia
 - Закреплённая ревизия: https://github.com/caelestia-kde/caelestia/commit/b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259
 - Лицензия исходного lockscreen и адаптированных QML-компонентов: GPL-3.0-or-later. При распространении сохраняются исходные уведомления и лицензия.
-\n\nПолная интеграция OliOS теперь подготавливает полную Caelestia KDE для первого графического входа. В этом сценарии локскрин из overlay становится частью пакета `caelestia.desktop`; отдельный пакет `olios-caelestia.desktop` остаётся самостоятельным вариантом/fallback.\n
+\n\nПолная интеграция OliOS теперь подготавливает полную Caelestia KDE для первого графического входа. В этом сценарии локскрин из overlay становится частью пакета `caelestia.desktop`; standalone-пакет `olios-caelestia.desktop` не активируется отдельно и не является fallback для рабочего стола.\n
