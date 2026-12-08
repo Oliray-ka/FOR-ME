@@ -17,7 +17,7 @@ jobs:
       - name: Checkout FOR-ME
         uses: actions/checkout@v4
 
-      - name: Build and install the standalone lockscreen package in official Arch
+      - name: Build, install and activate the standalone KDE greeter in official Arch
         run: |
           mkdir -p dist
           docker run --rm \
