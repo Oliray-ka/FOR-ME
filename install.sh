@@ -337,6 +337,7 @@ while :; do
     read -r -s -p "Пароль пользователя $USERNAME (не менее 8 символов): " PASSWORD
     printf '\n'
     [[ ${#PASSWORD} -ge 8 ]] || { warn "Пароль слишком короткий."; continue; }
+    [[ "$PASSWORD" != *:* ]] || { warn "Двоеточие в пароле не поддерживается chpasswd."; continue; }
     read -r -s -p "Повтори пароль: " PASSWORD_CONFIRM
     printf '\n'
     [[ "$PASSWORD" == "$PASSWORD_CONFIRM" ]] && break
@@ -603,6 +604,7 @@ efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" \
 NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\* OliOS rEFInd$/\1/p' | tail -n1)"
 [[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Не удалось определить созданную UEFI-запись OliOS rEFInd."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
+[[ -n "$CURRENT_BOOT_ORDER" ]] || die "UEFI не вернул текущий BootOrder; не буду перезаписывать его вслепую."
 NEW_BOOT_ORDER="$NEW_BOOT_ID"
 IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
 for entry in "${ORDER_ENTRIES[@]}"; do
@@ -621,9 +623,9 @@ for line in "${BOOT_LINES[@]}"; do
     id="${line:4:4}"
     [[ "$id" != "$BOOT_CURRENT" ]] || continue
     label="$(sed -E 's/^Boot[[:xdigit:]]{4}\*?[[:space:]]+//; s/[[:space:]]+HD\(.*$//; s/[[:space:]]+File\(.*$//' <<<"$line")"
-    case "${label,,}" in *windows*|*microsoft*|*refind*|*olios*) continue ;; esac
+    case "${label,,}" in *windows*|*microsoft*|*olios*) continue ;; esac
     case "${label,,}" in
-        *arch*|*grub*|*ubuntu*|*debian*|*fedora*|*manjaro*|*opensuse*|*cachyos*|*endeavour*|*garuda*|*nixos*|*pop!*|*kali*|*mint*|*linux\ boot\ manager*)
+        *arch*|*grub*|*refind*|*ubuntu*|*debian*|*fedora*|*manjaro*|*opensuse*|*cachyos*|*endeavour*|*garuda*|*nixos*|*pop!*|*kali*|*mint*|*linux\ boot\ manager*)
             OLD_IDS+=("$id")
             OLD_LABELS+=("$label")
             ;;
