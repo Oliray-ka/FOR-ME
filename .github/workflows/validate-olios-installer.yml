@@ -54,10 +54,11 @@ jobs:
 
               # Resolve every package in the actual installer array against the
               # current official Arch repositories (including multilib).
-              if ! grep -q '^\\[multilib\\]' /etc/pacman.conf; then
-                printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> /etc/pacman.conf
+              if ! grep -Fxq '[multilib]' /etc/pacman.conf; then
+                echo '[multilib]' >> /etc/pacman.conf
+                echo 'Include = /etc/pacman.d/mirrorlist' >> /etc/pacman.conf
               fi
-              grep -q '^\\[multilib\\]' /etc/pacman.conf
+              grep -Fxq '[multilib]' /etc/pacman.conf
               pacman -Sy --noconfirm
               source <(sed -n "/^PACKAGES=(/,/^)/p" install.sh)
               pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" >/tmp/olios-package-plan.txt
