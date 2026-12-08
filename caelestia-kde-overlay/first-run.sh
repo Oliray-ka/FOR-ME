@@ -72,6 +72,22 @@ if (( status == 0 )); then
     rm -f "$AUTOSTART" "$AUTOSTART_DISABLED"
     log "Официальный установщик завершился успешно. Автозапуск мастера отключён."
     log "Перезайди в Plasma, чтобы Caelestia Shell загрузилась полностью."
+
+    # The upstream setup provisions yay. Install the selected OliOS browser
+    # after the desktop is configured; failure here must not undo Caelestia.
+    if command -v yay >/dev/null 2>&1; then
+        log "Устанавливаю Thorium Browser из AUR..."
+        if yay -S --needed --noconfirm thorium-browser-bin; then
+            if command -v xdg-settings >/dev/null 2>&1; then
+                xdg-settings set default-web-browser thorium-browser.desktop >/dev/null 2>&1 || true
+            fi
+            log "Thorium Browser установлен."
+        else
+            log "WARNING: Thorium Browser не установился автоматически. Повтори позже: yay -S thorium-browser-bin"
+        fi
+    else
+        log "WARNING: yay не найден; Thorium можно установить после входа командой: yay -S thorium-browser-bin"
+    fi
 else
     if [[ -f "$AUTOSTART" ]]; then
         mv "$AUTOSTART" "$AUTOSTART_DISABLED"
