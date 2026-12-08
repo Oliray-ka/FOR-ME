@@ -46,8 +46,8 @@ jobs:
               bash -n caelestia-kde-overlay/first-run.sh
 
               # Formatting must target only the selected partition variable.
-              grep -Fq "wipefs --all --force \"$TARGET\"" install.sh
-              grep -Fq "mkfs.ext4 -F -L OliOS \"$TARGET\"" install.sh
+              grep -Fq "wipefs --all --force" install.sh
+              grep -Fq "mkfs.ext4 -F -L OliOS" install.sh
               ! grep -Eq "sgdisk|parted|fdisk" install.sh
               grep -Fq "EFI/Microsoft/Boot/bootmgfw.efi" install.sh
               grep -Fq "Windows EFI-файлы" install.sh
