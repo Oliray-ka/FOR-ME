@@ -136,7 +136,7 @@ PACKAGES=(
     base linux linux-firmware intel-ucode linux-headers
     base-devel sudo git curl wget rsync ca-certificates python desktop-file-utils
     networkmanager iwd
-    plasma-meta plasma-workspace plasma-discover sddm sddm-kcm konsole
+    plasma-meta plasma-workspace discover sddm sddm-kcm konsole
     qt6-wayland xorg-xwayland qt6-imageformats
     refind efibootmgr dosfstools e2fsprogs ntfs-3g
     flatpak zram-generator
