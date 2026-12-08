@@ -501,7 +501,6 @@ install -d /etc/NetworkManager/conf.d
 cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'EOF'
 [device]
 wifi.backend=iwd
-wifi.iwd.autoconnect=false
 EOF
 
 cat > /etc/sudoers.d/10-wheel <<'EOF'
