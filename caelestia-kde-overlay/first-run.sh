@@ -45,6 +45,19 @@ command -v sudo >/dev/null || die "sudo не найден; проверь пра
 mkdir -p "$(dirname "$CHECKOUT")" "$(dirname "$LOG")"
 exec > >(tee -a "$LOG") 2>&1
 
+# Keep first-login AUR builds from using every CPU core on OliOS hardware.
+# New accounts normally have no per-user makepkg config; preserve any existing
+# custom MAKEFLAGS rather than overwriting them.
+if [[ ! -f "$HOME/.makepkg.conf" ]]; then
+    cat > "$HOME/.makepkg.conf" <<'MAKEPKG'
+# OliOS default: moderate memory usage during AUR builds.
+MAKEFLAGS="-j2"
+MAKEPKG
+    chmod 600 "$HOME/.makepkg.conf"
+elif ! grep -q '^[[:space:]]*MAKEFLAGS=' "$HOME/.makepkg.conf"; then
+    printf '\n# OliOS default: moderate memory usage during AUR builds.\nMAKEFLAGS="-j2"\n' >> "$HOME/.makepkg.conf"
+fi
+
 if [[ ! -d "$CHECKOUT/.git" ]]; then
     [[ ! -e "$CHECKOUT" ]] || die "$CHECKOUT уже существует, но это не Git checkout."
     log "Получаю закреплённую версию Caelestia KDE..."
