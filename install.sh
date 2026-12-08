@@ -101,7 +101,7 @@ mapfile -t PART_ROWS < <(
       [.path, (.size|tostring), (.fstype // ""), (.parttype // ""),
        (.label // ""), (.partlabel // ""), (.pkname // "")] | @tsv' <<<"$PART_JSON"
 )
-(("${#PART_ROWS[@]}" > 0)) || die "Не удалось получить список разделов через lsblk."
+(( ${#PART_ROWS[@]} > 0 )) || die "Не удалось получить список разделов через lsblk."
 
 is_partition() {
     [[ -b "$1" ]] && [[ "$(lsblk -dnro TYPE "$1" 2>/dev/null | tr -d '[:space:]')" == "part" ]]
@@ -129,10 +129,10 @@ else
         TARGET_CANDIDATES+=("$p")
     done
 
-    if (("${#TARGET_CANDIDATES[@]}" == 1)); then
+    if (( ${#TARGET_CANDIDATES[@]} == 1 )); then
         TARGET="${TARGET_CANDIDATES[0]}"
         log "Найден единственный раздел подходящего размера (примерно 87,45 GB): $TARGET"
-    elif (("${#TARGET_CANDIDATES[@]}" > 1)); then
+    elif (( ${#TARGET_CANDIDATES[@]} > 1 )); then
         log "Найдено несколько разделов подходящего размера. Выбери бывший Windows O:."
         for i in "${!TARGET_CANDIDATES[@]}"; do
             p="${TARGET_CANDIDATES[$i]}"
@@ -200,12 +200,12 @@ for row in "${PART_ROWS[@]}"; do
 done
 
 ESP_CANDIDATES=()
-if (("${#ESP_SAME_DISK[@]}" > 0)); then
+if (( ${#ESP_SAME_DISK[@]} > 0 )); then
     ESP_CANDIDATES=("${ESP_SAME_DISK[@]}")
 else
     ESP_CANDIDATES=("${ESP_OTHER_DISK[@]}")
 fi
-(("${#ESP_CANDIDATES[@]}" > 0)) || die "Не найден EFI-раздел с Windows Boot Manager. Ничего не форматировал."
+(( ${#ESP_CANDIDATES[@]} > 0 )) || die "Не найден EFI-раздел с Windows Boot Manager. Ничего не форматировал."
 
 if [[ -n "${OLIOS_ESP_PARTITION:-}" ]]; then
     ESP="$(readlink -f "$OLIOS_ESP_PARTITION")"
@@ -213,7 +213,7 @@ if [[ -n "${OLIOS_ESP_PARTITION:-}" ]]; then
     found=0
     for candidate in "${ESP_CANDIDATES[@]}"; do [[ "$candidate" == "$ESP" ]] && found=1; done
     (( found == 1 )) || die "Выбранный EFI-раздел не содержит Windows Boot Manager."
-elif (("${#ESP_CANDIDATES[@]}" == 1)); then
+elif (( ${#ESP_CANDIDATES[@]} == 1 )); then
     ESP="${ESP_CANDIDATES[0]}"
 else
     log "Найдено несколько EFI-разделов Windows. Выбери общий EFI-раздел."
@@ -342,6 +342,17 @@ KEYMAP=us
 EOF
 
 echo "olios" > /etc/hostname
+cat > /etc/os-release <<'OSRELEASE'
+NAME="OliOS"
+PRETTY_NAME="OliOS"
+ID=olios
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="1;33"
+HOME_URL="https://github.com/Oliray-ka/FOR-ME"
+SUPPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
+BUG_REPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
+OSRELEASE
 cat > /etc/hosts <<'EOF'
 127.0.0.1 localhost
 ::1       localhost
@@ -445,7 +456,7 @@ for line in "${BOOT_LINES[@]}"; do
     esac
 done
 
-if (("${#OLD_IDS[@]}" == 0)); then
+if (( ${#OLD_IDS[@]} == 0 )); then
     log "Старых UEFI-записей с известными Linux-метками не найдено."
 else
     printf '\nНайдены возможные старые записи Linux:\n'
