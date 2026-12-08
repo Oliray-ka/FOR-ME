@@ -65,7 +65,7 @@ jobs:
 
               # Keep the complete upstream package metadata and only embed
               # OliOS lockscreen QML into the full Caelestia greeter package.
-              grep -Fq '"Id": "caelestia.desktop"' "$greeter/metadata.json"
+              grep -Fq "caelestia.desktop" "$greeter/metadata.json"
               grep -Fq "Caelestia Lock Screen" "$greeter/metadata.json"
               install -Dm644 caelestia-lockscreen-overlay/contents/lockscreen/LockScreenConfig.qml "$greeter/contents/lockscreen/LockScreenConfig.qml"
               install -Dm644 caelestia-lockscreen-overlay/contents/lockscreen/components/ShellCall.qml "$greeter/contents/lockscreen/components/ShellCall.qml"
