@@ -24,7 +24,7 @@ curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/insta
 - Настраивает Flathub.
 - Устанавливает rEFInd и закреплённую тему rEFInd Glassy. Ядро и initramfs остаются на ext4; rEFInd получает ext4-драйвер.
 - Предлагает удалить только распознанные старые UEFI-записи Linux. Windows Boot Manager и текущая загрузочная запись пропускаются.
-- Ставит Mayonnaise RU, назначает его приложения стандартными обработчиками папок/изображений/видео/музыки и подготавливает полную Caelestia KDE для первого графического входа. OliOS Lock Screen встраивается в полный пакет Caelestia; отдельный пакет lockscreen не назначается оболочкой Plasma.
+- Ставит Mayonnaise RU, назначает его приложения стандартными обработчиками папок/изображений/видео/музыки и подготавливает полную Caelestia KDE для первого графического входа. Отдельный OliOS Lock Screen сначала включается как KDE ScreenLocker greeter; после успешной установки полной Caelestia тот же overlay встроится в greeter package `caelestia.desktop`.
 - При первом входе официальный Caelestia setup устанавливает полную оболочку; затем делается попытка установить Thorium Browser через AUR.
 
 ## Безопасность
