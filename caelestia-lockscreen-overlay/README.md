@@ -68,4 +68,3 @@ sudo OLIOS_LOCKSCREEN_USER="$USER" bash /tmp/install-caelestia-lockscreen.sh
 - Проект: https://github.com/caelestia-kde/caelestia
 - Закреплённая ревизия: https://github.com/caelestia-kde/caelestia/commit/b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259
 - Лицензия исходного lockscreen и адаптированных QML-компонентов: GPL-3.0-or-later. При распространении сохраняются исходные уведомления и лицензия.
-\n\nПолная интеграция OliOS теперь подготавливает полную Caelestia KDE для первого графического входа. В этом сценарии локскрин из overlay становится частью пакета `caelestia.desktop`; standalone-пакет `olios-caelestia.desktop` не активируется отдельно и не является fallback для рабочего стола.\n
