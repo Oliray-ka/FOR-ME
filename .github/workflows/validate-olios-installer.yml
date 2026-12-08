@@ -1,0 +1,56 @@
+name: Validate OliOS installer (Arch)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "install.sh"
+      - "installer/**"
+      - "olios-components/**"
+      - "mayonnaise-ru-overlay/**"
+      - "caelestia-kde-overlay/**"
+      - "caelestia-lockscreen-overlay/**"
+      - ".github/workflows/validate-olios-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout FOR-ME
+        uses: actions/checkout@v4
+
+      - name: Validate Bash syntax and static safety guards in Arch
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            archlinux:base-devel \
+            bash -lc '
+              set -euo pipefail
+              pacman -Syu --noconfirm
+              pacman -S --needed --noconfirm shellcheck
+
+              bash -n install.sh
+              shellcheck -S error install.sh
+              bash install.sh --help >/tmp/olios-help.txt
+              grep -Fq "OLIOS_TARGET_PARTITION" /tmp/olios-help.txt
+
+              bash -n olios-components/install-from-live.sh
+              bash -n mayonnaise-ru-overlay/install-arch.sh
+              bash -n caelestia-lockscreen-overlay/install-arch.sh
+              bash -n caelestia-lockscreen-overlay/bin/olios-caelestia-shell-ipc
+              bash -n caelestia-kde-overlay/install-arch.sh
+              bash -n caelestia-kde-overlay/first-run.sh
+
+              # Formatting must target only the selected partition variable.
+              grep -Fq "wipefs --all --force \"$TARGET\"" install.sh
+              grep -Fq "mkfs.ext4 -F -L OliOS \"$TARGET\"" install.sh
+              ! grep -Eq "sgdisk|parted|fdisk" install.sh
+              grep -Fq "EFI/Microsoft/Boot/bootmgfw.efi" install.sh
+              grep -Fq "Windows EFI-файлы" install.sh
+
+              echo "OliOS installer syntax and static safety checks passed."
+            '
