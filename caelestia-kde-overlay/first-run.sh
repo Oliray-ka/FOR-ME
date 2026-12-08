@@ -130,7 +130,9 @@ if (( status == 0 )); then
             done
             if [[ -n "$browser_desktop" ]]; then
                 xdg-settings set default-web-browser "$browser_desktop" >/dev/null 2>&1 || true
-                xdg-mime default "$browser_desktop" x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml >/dev/null 2>&1 || true
+                for mime in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do
+                    xdg-mime default "$browser_desktop" "$mime" >/dev/null 2>&1 || true
+                done
                 log "Thorium назначен браузером по умолчанию ($browser_desktop)."
             else
                 log "WARNING: desktop-файл Thorium не найден; назначь браузер по умолчанию в настройках KDE."
@@ -143,12 +145,17 @@ if (( status == 0 )); then
         log "WARNING: yay не найден; Thorium можно установить после входа командой: yay -S thorium-browser-bin"
     fi
 else
-    if [[ -f "$AUTOSTART" ]]; then
-        mv "$AUTOSTART" "$AUTOSTART_DISABLED" || true
+    if grep -Fq "This Plasma session still predates the last KWin/Qt upgrade." "$SETUP_LOG"; then
+        log "Caelestia обновила системные библиотеки, но остановилась, чтобы не собирать KWin-плагин против старого сеанса."
+        log "Выйди из Plasma и войди снова (или перезагрузи ПК). Мастер повторится при следующем входе."
+    else
+        if [[ -f "$AUTOSTART" ]]; then
+            mv "$AUTOSTART" "$AUTOSTART_DISABLED" || true
+        fi
+        log "Установщик завершился с кодом $status."
+        log "Автозапуск отключён, чтобы окно не открывалось при каждом входе."
+        log "Журнал: $LOG"
+        log "Для повторной попытки выполни: /usr/local/bin/olios-caelestia-first-run"
     fi
-    log "Установщик завершился с кодом $status."
-    log "Автозапуск отключён, чтобы окно не открывалось при каждом входе."
-    log "Журнал: $LOG"
-    log "Для повторной попытки выполни: /usr/local/bin/olios-caelestia-first-run"
 fi
 exit "$status"
