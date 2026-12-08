@@ -180,7 +180,16 @@ is_partition() {
 }
 
 partition_is_mounted() {
-    [[ -n "$(findmnt -rn -S "$1" -o TARGET 2>/dev/null || true)" ]]
+    local wanted source resolved
+    wanted="$(readlink -f "$1")"
+    while IFS= read -r source; do
+        [[ -n "$source" ]] || continue
+        # Btrfs sources may be rendered as /dev/…[/subvolume].
+        source="${source%%\[*}"
+        resolved="$(readlink -f "$source" 2>/dev/null || true)"
+        [[ -n "$resolved" && "$resolved" == "$wanted" ]] && return 0
+    done < <(findmnt -rn -o SOURCE 2>/dev/null || true)
+    return 1
 }
 
 log "Текущая разметка дисков. Пока ничего не меняется."
