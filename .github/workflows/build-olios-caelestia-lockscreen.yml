@@ -25,14 +25,18 @@ jobs:
             -w /workspace \
             -e OLIOS_CAELESTIA_AUTO=1 \
             -e OLIOS_CAELESTIA_JOBS=2 \
+            -e OLIOS_LOCKSCREEN_USER=oli \
             archlinux:base-devel \
             bash -lc '
               pacman -Syu --noconfirm
+              useradd --create-home --groups wheel --shell /bin/bash oli
               bash caelestia-lockscreen-overlay/install-arch.sh
               mkdir -p /workspace/dist
               cp /var/cache/olios/olios-caelestia-lockscreen-*.pkg.tar.zst /workspace/dist/
               pacman -Q olios-caelestia-lockscreen
               test -f /usr/share/plasma/shells/olios-caelestia.desktop/contents/lockscreen/LockScreenUi.qml
+              selected="$(runuser -u oli -- env HOME=/home/oli kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)"
+              test "$selected" = "olios-caelestia.desktop"
               test -f /usr/lib/qt6/qml/Caelestia/Services/qmldir
               test -f /usr/lib/qt6/qml/M3Shapes/qmldir
               test ! -e /usr/share/caelestia/shell/shell.qml
