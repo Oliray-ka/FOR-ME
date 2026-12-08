@@ -17,7 +17,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/instal
 ## Что делает
 
 - Устанавливает Arch Linux x86_64 с KDE Plasma 6 и Wayland.
-- Создаёт ext4 только на выбранном разделе OliOS; таблица разделов и остальные разделы не меняются.
+- Создаёт ext4 только на выбранном разделе OliOS с совместимым профилем функций для read-only ext4-драйвера rEFInd; таблица разделов и остальные разделы не меняются.
 - Подключает существующий Windows EFI System Partition как `/efi`, не форматирует его.
 - Устанавливает Intel microcode, Mesa/RADV и 32-битные Vulkan/Mesa-библиотеки для RX 580.
 - Настраивает NetworkManager, SDDM, PipeWire, Bluetooth, печать, русский locale и часовой пояс Europe/Moscow.
