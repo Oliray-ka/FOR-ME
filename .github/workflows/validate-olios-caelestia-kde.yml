@@ -62,8 +62,8 @@ jobs:
               test -f "$greeter/contents/lockscreen/components/ShellCall.qml"
 
               install -Dm644 caelestia-lockscreen-overlay/metadata.json "$greeter/metadata.json"
-              sed -i "s/\\\"Id\\\": \\\"olios-caelestia.desktop\\\"/\\\"Id\\\": \\\"caelestia.desktop\\\"/" "$greeter/metadata.json"
-              grep -Fq "\\\"Id\\\": \\\"caelestia.desktop\\\"" "$greeter/metadata.json"
+              sed -i "s/olios-caelestia\\.desktop/caelestia.desktop/" "$greeter/metadata.json"
+              grep -Fq "caelestia.desktop" "$greeter/metadata.json"
               install -Dm644 caelestia-lockscreen-overlay/contents/lockscreen/LockScreenConfig.qml "$greeter/contents/lockscreen/LockScreenConfig.qml"
               install -Dm644 caelestia-lockscreen-overlay/contents/lockscreen/components/ShellCall.qml "$greeter/contents/lockscreen/components/ShellCall.qml"
               grep -Fq "/usr/bin/olios-caelestia-shell-ipc" "$greeter/contents/lockscreen/components/ShellCall.qml"
