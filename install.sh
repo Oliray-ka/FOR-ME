@@ -342,6 +342,7 @@ KEYMAP=us
 EOF
 
 echo "olios" > /etc/hostname
+rm -f /etc/os-release
 cat > /etc/os-release <<'OSRELEASE'
 NAME="OliOS"
 PRETTY_NAME="OliOS"
@@ -385,8 +386,8 @@ arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://f
 ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
 [[ -n "$ROOT_UUID" ]] || die "Не удалось получить UUID ext4-раздела."
 cat > "$MNT/boot/refind_linux.conf" <<EOF
-"Boot OliOS" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux.img"
-"Boot OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-fallback.img"
+"Boot OliOS" "root=UUID=$ROOT_UUID rw initrd=\boot\intel-ucode.img initrd=\boot\initramfs-linux.img"
+"Boot OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=\boot\intel-ucode.img initrd=\boot\initramfs-linux-fallback.img"
 EOF
 
 log "Устанавливаю rEFInd и ext4-драйвер на Windows EFI без форматирования."
