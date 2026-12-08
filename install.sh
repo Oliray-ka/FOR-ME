@@ -399,7 +399,10 @@ log "Создаю fstab по UUID. Windows ESP подключается в /efi 
 genfstab -U "$MNT" > "$MNT/etc/fstab"
 grep -q ' /efi ' "$MNT/etc/fstab" || die "EFI-раздел не попал в fstab."
 # Keep the shared Windows ESP root-only inside OliOS.
-sed -i -E '/[[:space:]]\/efi[[:space:]]/ s/([^[:space:]]+[[:space:]]+\/efi[[:space:]]+vfat[[:space:]]+)([^[:space:]]*)/\1\2,fmask=0077,dmask=0077/' "$MNT/etc/fstab"
+sed -i -E '/[[:space:]]\/efi[[:space:]]/ {
+    s/(^|,)fmask=[^,]+/\1fmask=0077/
+    s/(^|,)dmask=[^,]+/\1dmask=0077/
+}' "$MNT/etc/fstab"
 
 log "Настраиваю OliOS, пользователя, локаль и системные службы."
 arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" <<'CHROOT'
@@ -597,7 +600,7 @@ log "Создаю отдельную UEFI-запись OliOS rEFInd. Windows Boo
 efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" \
     --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd' --unicode
 
-NEW_BOOT_ID="$(efibootmgr | sed -n 's/^Boot\\([0-9A-Fa-f]\\{4\\}\\)\\* OliOS rEFInd$/\\1/p' | tail -n1)"
+NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\* OliOS rEFInd$/\1/p' | tail -n1)"
 [[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Не удалось определить созданную UEFI-запись OliOS rEFInd."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
 NEW_BOOT_ORDER="$NEW_BOOT_ID"
