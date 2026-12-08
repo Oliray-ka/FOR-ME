@@ -61,6 +61,7 @@ jobs:
               grep -Fq "display-manager.service" install.sh
               grep -Fq "KEEP_TARGET_MOUNTS=1" install.sh
               grep -Fq "TARGET_SIZE_BYTES >= 75*1024*1024*1024" install.sh
+              grep -Fq 'source="${source%%\\[*}"' install.sh
               grep -Fq "default_selection OliOS" install.sh
               grep -Fq "systemctl disable iwd.service" install.sh
               grep -Fq "wifi.backend=iwd" install.sh
