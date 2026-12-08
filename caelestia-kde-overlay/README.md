@@ -9,7 +9,7 @@ This module stages the official Caelestia KDE setup for the first graphical logi
 3. The upstream wizard installs the full Caelestia shell, dependencies, panels, launcher, widgets and user services.
 4. Before setup runs, OliOS lockscreen files are copied into the exact upstream package source tree. The package ID is verified as `caelestia.desktop`.
 5. The upstream shell setup installs the modified package into the user's Plasma shell directory and selects `caelestia.desktop`.
-6. The IPC bridge uses the real `caelestia-shell-ipc` when the full shell is installed. It falls back to empty notifications/media only when running the standalone lockscreen.
+6. The IPC bridge uses the real `caelestia-shell-ipc` supplied by the full shell. It falls back to empty notifications/media only when the bridge is tested without the shell.
 7. The first-run autostart entry is removed after success. On failure, it is disabled to prevent a repeated window on every login; the log and manual retry command remain available.
 
 Upstream currently documents Arch-based systems, KDE Plasma 6 on Wayland and Qt 6.9+ as requirements. Its Arch setup installs `yay` and may build AUR packages. The wizard runs as the normal user and may ask for sudo authorization.
@@ -22,7 +22,7 @@ The main component dispatcher calls:
 OLIOS_CAELESTIA_USER="$TARGET_USER" bash /root/olios-install-caelestia-kde.sh
 ```
 
-The standalone lockscreen package is installed first as a fallback. On successful full-shell setup, upstream selects the integrated `caelestia.desktop` lockscreen instead.
+The standalone lockscreen package is intentionally **not installed or activated** by the main installer. Only the complete `caelestia.desktop` shell, containing the OliOS overlay, is selected as Plasma's shell package.
 
 ## Manual retry
 
