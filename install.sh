@@ -406,6 +406,12 @@ fi
 mkdir -p "$REFIND_DIR/drivers_x64"
 install -m 0644 "$REFIND_SOURCE/refind_x64.efi" "$REFIND_DIR/refind_x64.efi"
 install -m 0644 "$EXT4_DRIVER" "$REFIND_DIR/drivers_x64/ext4_x64.efi"
+# Copy upstream icon/font resources too: the Glassy theme overrides its own
+# banner, selection artwork and text font, while rEFInd still needs its defaults.
+for asset_dir in icons fonts; do
+    [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "В пакете rEFInd отсутствует каталог $asset_dir."
+    cp -a "$REFIND_SOURCE/$asset_dir" "$REFIND_DIR/"
+done
 
 if [[ ! -f "$REFIND_DIR/refind.conf" ]]; then
     [[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "Не найден refind.conf-sample."
