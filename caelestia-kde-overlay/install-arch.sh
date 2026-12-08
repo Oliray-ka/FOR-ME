@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
-TARGET_USER="${OLIOS_CAELESTIA_USER:-}"
+TARGET_USER="\${OLIOS_CAELESTIA_USER:-}"
 OVERLAY_DIR="/usr/share/olios/caelestia-lockscreen-overlay"
 LOG="/var/log/olios-caelestia-kde-stage.log"
 
@@ -15,13 +15,14 @@ die() { printf '\n[OliOS / Caelestia KDE] ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$TARGET_USER" =~ ^[a-z_][a-z0-9_-]*[$]?$ ]] || die "Передай существующего пользователя через OLIOS_CAELESTIA_USER."
 id "$TARGET_USER" >/dev/null 2>&1 || die "Пользователь $TARGET_USER не найден."
 command -v pacman >/dev/null || die "pacman не найден."
-command -v curl >/dev/null || die "curl не найден."
 
 mkdir -p /var/log "$OVERLAY_DIR"
 exec > >(tee -a "$LOG") 2>&1
 
-log "Устанавливаю только инструменты для первого запуска; полный набор зависимостей установит upstream setup."
-pacman -S --needed --noconfirm git curl sudo konsole base-devel cmake ninja pkgconf extra-cmake-modules
+log "Устанавливаю инструменты, необходимые для первого запуска Caelestia..."
+# curl is installed before it is used below; a minimal Arch base does not guarantee it.
+pacman -S --needed --noconfirm curl git sudo konsole base-devel cmake ninja pkgconf extra-cmake-modules
+command -v curl >/dev/null || die "Не удалось установить curl."
 
 download() {
     local path="$1" destination="$2"
@@ -41,8 +42,9 @@ chmod 755 /usr/local/bin/olios-caelestia-first-run
 USER_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 USER_GROUP="$(id -gn "$TARGET_USER")"
 [[ -n "$USER_HOME" && -d "$USER_HOME" ]] || die "Не удалось определить домашний каталог $TARGET_USER."
+
 AUTOSTART="$USER_HOME/.config/autostart"
-mkdir -p "$AUTOSTART"
+install -d -o "$TARGET_USER" -g "$USER_GROUP" "$USER_HOME/.config" "$AUTOSTART"
 cat > "$AUTOSTART/olios-caelestia-first-run.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -53,9 +55,10 @@ Terminal=false
 X-KDE-autostart-after=panel
 X-KDE-StartupNotify=true
 DESKTOP
-chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
+chown "$TARGET_USER:$USER_GROUP" "$AUTOSTART/olios-caelestia-first-run.desktop"
 
-log "Caelestia KDE подготовлена для первого входа пользователя $TARGET_USER."
-log "После первой загрузки KDE Plasma (Wayland) откроется официальный мастер настройки."
-log "Полная оболочка и её AUR-зависимости ещё не установлены: это произойдёт в пользовательском графическом сеансе."
+log "Подготовка завершена для пользователя $TARGET_USER."
+log "При первом входе в KDE Plasma 6 Wayland откроется официальный мастер Caelestia."
+log "Полная оболочка и AUR-зависимости устанавливаются в пользовательском графическом сеансе, не в chroot."
+log "Отдельный OliOS Lock Screen остаётся установленным fallback, если мастер полной оболочки завершится ошибкой."
 log "Журнал: $LOG"
