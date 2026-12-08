@@ -136,8 +136,8 @@ PACKAGES=(
     base linux linux-firmware intel-ucode linux-headers
     base-devel sudo git curl wget rsync ca-certificates python desktop-file-utils
     networkmanager iwd
-    plasma-meta plasma-workspace sddm sddm-kcm konsole
-    qt6-wayland xorg-xwayland
+    plasma-meta plasma-workspace plasma-discover sddm sddm-kcm konsole
+    qt6-wayland xorg-xwayland qt6-imageformats
     refind efibootmgr dosfstools e2fsprogs ntfs-3g
     flatpak zram-generator
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
@@ -149,9 +149,11 @@ PACKAGES=(
     ttf-jetbrains-mono-nerd ttf-material-symbols-variable
     cmake ninja pkgconf extra-cmake-modules qt6-tools
     qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia
-    kglobalaccel kguiaddons kcoreaddons kconfig kwindowsystem
-    networkmanager-qt pulseaudio-qt libpipewire aubio libqalculate lm_sensors
-    libx11 protobuf openssl libpulse ffmpeg sdl3 shaderc fontconfig
+    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem
+    kpipewire krunner baloo networkmanager-qt pulseaudio-qt libpipewire
+    aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse
+    libsecret ksshaskpass wl-clipboard cliphist inotify-tools trash-cli jq
+    power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
 )
 log "Проверяю доступность всех пакетов OliOS в текущих репозиториях Arch."
 pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt \
