@@ -5,17 +5,17 @@ set -Eeuo pipefail
 UPSTREAM_REPO="https://github.com/caelestia-kde/caelestia.git"
 UPSTREAM_REV="b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259"
 OVERLAY="/usr/share/olios/caelestia-lockscreen-overlay"
-CHECKOUT="\${XDG_DATA_HOME:-$HOME/.local/share}/olios/caelestia-kde"
+CHECKOUT="${XDG_DATA_HOME:-$HOME/.local/share}/olios/caelestia-kde"
 AUTOSTART="$HOME/.config/autostart/olios-caelestia-first-run.desktop"
 AUTOSTART_DISABLED="$AUTOSTART.disabled"
-LOG="\${XDG_STATE_HOME:-$HOME/.local/state}/olios/caelestia-first-run.log"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/olios/caelestia-first-run.log"
 
 log() { printf '\n[OliOS / Caelestia KDE] %s\n' "$*"; }
 die() { printf '\n[OliOS / Caelestia KDE] ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "$EUID" -ne 0 ]] || die "Не запускай Caelestia от root."
-[[ "\${XDG_SESSION_TYPE:-}" == "wayland" ]] || die "Нужен сеанс KDE Plasma на Wayland. Выйди и выбери Plasma (Wayland)."
-[[ "\${KDE_SESSION_VERSION:-}" == "6" ]] || die "Нужен KDE Plasma 6."
+[[ "${XDG_SESSION_TYPE:-}" == "wayland" ]] || die "Нужен сеанс KDE Plasma на Wayland. Выйди и выбери Plasma (Wayland)."
+[[ "${KDE_SESSION_VERSION:-}" == "6" ]] || die "Нужен KDE Plasma 6."
 command -v git >/dev/null || die "git не установлен."
 command -v sudo >/dev/null || die "sudo не найден; проверь права пользователя wheel."
 [[ -f "$OVERLAY/metadata.json" && -f "$OVERLAY/contents/lockscreen/LockScreenConfig.qml" && -f "$OVERLAY/contents/lockscreen/components/ShellCall.qml" ]] || die "Не найден OliOS lockscreen overlay."
