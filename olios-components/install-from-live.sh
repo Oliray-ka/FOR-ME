@@ -81,7 +81,7 @@ else
     log "Mayonnaise пропущена по настройке OLIOS_INSTALL_MAYONNAISE."
 fi
 
-if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
+if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-0}" == "1" ]]; then
     if [[ -z "$TARGET_USER" ]]; then
         warn "Для включения Caelestia Lock Screen нужен логин целевого пользователя: передай его вторым аргументом."
         FAILED+=("Caelestia Lock Screen: не задан пользователь")
