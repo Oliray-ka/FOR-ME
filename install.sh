@@ -53,7 +53,7 @@ OliOS installer
   OLIOS_ESP_PARTITION=/dev/nvme0n1pY
   OLIOS_USERNAME=oli
   OLIOS_INSTALL_MAYONNAISE=1
-  OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=1
+  OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=0
   OLIOS_INSTALL_CAELESTIA_KDE=1
 
 Скрипт не переразмечает диск. Он форматирует только выбранный
@@ -250,6 +250,24 @@ ESP_DISK="/dev/$ESP_DISK_NAME"
 [[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Не удалось определить устройство EFI-раздела."
 [[ "$ESP" != "$TARGET" ]] || die "Корневой раздел и EFI-раздел совпали."
 
+# Check the Windows ESP has room for a new rEFInd install and a backup of
+# any existing EFI/refind directory before the target partition is erased.
+ESP_CHECK_DIR="$(mktemp -d /run/olios-esp-space.XXXXXX)"
+if ! mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR"; then
+    rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
+    die "Не удалось проверить свободное место на Windows EFI-разделе."
+fi
+ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"
+ESP_OLD_REFIND_BYTES=0
+if [[ -d "$ESP_CHECK_DIR/EFI/refind" ]]; then
+    ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"
+fi
+umount "$ESP_CHECK_DIR"
+rmdir "$ESP_CHECK_DIR"
+ESP_MIN_FREE_BYTES=$((20 * 1024 * 1024 + ESP_OLD_REFIND_BYTES))
+[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Не удалось определить свободное место на Windows EFI-разделе."
+(( ESP_FREE_BYTES >= ESP_MIN_FREE_BYTES )) || die "На Windows EFI мало места: свободно $(numfmt --to=iec --suffix=B "$ESP_FREE_BYTES"), нужно минимум $(numfmt --to=iec --suffix=B "$ESP_MIN_FREE_BYTES") с учётом резервной копии старого rEFInd."
+
 printf '\n'
 printf '==================== ПРОВЕРЬ ПЕРЕД ФОРМАТИРОВАНИЕМ ====================\n'
 printf 'Целевой раздел OliOS : %s\n' "$TARGET"
@@ -401,14 +419,24 @@ EOF
 chmod 0440 /etc/sudoers.d/10-wheel
 visudo -cf /etc/sudoers.d/10-wheel
 passwd --lock root
+
+# plasma-meta currently pulls Plasma Login Manager as a dependency, but OliOS
+# deliberately uses SDDM. Never leave both display-manager services enabled.
+systemctl disable plasmalogin.service >/dev/null 2>&1 || true
+systemctl enable sddm.service
+systemctl disable plasmalogin.service >/dev/null 2>&1 || true
 systemctl enable NetworkManager.service
 systemctl enable iwd.service
-systemctl enable sddm.service
 systemctl enable bluetooth.service
 systemctl enable cups.service
 systemctl enable avahi-daemon.service
 systemctl enable systemd-timesyncd.service
 systemctl set-default graphical.target
+DM_TARGET="$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)"
+[[ "$DM_TARGET" == */sddm.service ]] || {
+    echo "Expected display-manager.service to point to sddm.service, got: $DM_TARGET" >&2
+    exit 1
+}
 CHROOT
 
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd
