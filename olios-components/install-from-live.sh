@@ -47,6 +47,28 @@ if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
             MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
             bash /root/olios-install-mayonnaise.sh; then
             log "Mayonnaise RU установлена."
+
+            # Use the packaged Mayonnaise apps as the new user's default handlers.
+            # Keep the original KDE applications installed as dependencies/fallbacks.
+            USER_HOME="$(arch-chroot "$TARGET_ROOT" getent passwd "$TARGET_USER" | cut -d: -f6)"
+            if arch-chroot "$TARGET_ROOT" runuser -u "$TARGET_USER" -- env HOME="$USER_HOME" bash -s <<'MIME'
+set -euo pipefail
+xdg-mime default io.github.egely1337.Mayonnaise.Finder.desktop inode/directory
+for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do
+    xdg-mime default io.github.egely1337.Mayonnaise.Photos.desktop "$mime"
+done
+for mime in video/mp4 video/webm video/x-matroska video/x-msvideo video/quicktime; do
+    xdg-mime default io.github.egely1337.Mayonnaise.VideoPlayer.desktop "$mime"
+done
+for mime in audio/mpeg audio/flac audio/ogg audio/wav audio/mp4 audio/aac; do
+    xdg-mime default io.github.egely1337.Mayonnaise.Music.desktop "$mime"
+done
+MIME
+            then
+                log "Приложения Mayonnaise назначены стандартными обработчиками папок, изображений, видео и музыки."
+            else
+                warn "Не удалось автоматически назначить все ассоциации Mayonnaise; приложения всё равно установлены."
+            fi
         else
             warn "Mayonnaise RU не установилась; базовая OliOS и другие модули не затрагиваются."
             FAILED+=("Mayonnaise RU")
