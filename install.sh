@@ -266,10 +266,18 @@ if ! mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR"; then
     rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
     die "Не удалось проверить свободное место на Windows EFI-разделе."
 fi
-ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"
+if ! ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"; then
+    umount "$ESP_CHECK_DIR" || true
+    rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
+    die "Не удалось определить свободное место на Windows EFI-разделе."
+fi
 ESP_OLD_REFIND_BYTES=0
 if [[ -d "$ESP_CHECK_DIR/EFI/refind" ]]; then
-    ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"
+    if ! ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"; then
+        umount "$ESP_CHECK_DIR" || true
+        rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
+        die "Не удалось оценить размер старой папки rEFInd на EFI."
+    fi
 fi
 umount "$ESP_CHECK_DIR"
 rmdir "$ESP_CHECK_DIR"
