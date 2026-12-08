@@ -26,12 +26,13 @@ cleanup_target_mounts() {
 log()  { printf '\n[OliOS] %s\n' "$*"; }
 ok()   { printf '\n[OliOS OK] %s\n' "$*"; }
 warn() { printf '\n[OliOS WARNING] %s\n' "$*" >&2; }
-die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; exit 1; }
+die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; cleanup_target_mounts; exit 1; }
 
 on_error() {
     local status=$?
     printf '\n[OliOS] Установка прервана (код %s). Журнал: %s\n' "$status" "$LOG_FILE" >&2
     printf '[OliOS] Другие разделы автоматически не очищались.\n' >&2
+    cleanup_target_mounts
     exit "$status"
 }
 trap on_error ERR
