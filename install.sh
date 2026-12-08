@@ -184,6 +184,9 @@ TARGET_TYPE="$(lsblk -dnro PARTTYPE "$TARGET" | tr '[:upper:]' '[:lower:]' | tr 
 [[ "$TARGET_TYPE" != "$ESP_GUID" ]] || die "Нельзя использовать EFI System Partition как корневой раздел OliOS."
 TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
 case "${TARGET_FS,,}" in vfat|fat|fat16|fat32|swap) die "Выбранный раздел имеет неподходящую файловую систему: $TARGET_FS" ;; esac
+TARGET_SIZE_BYTES="$(lsblk -dnro SIZE -b "$TARGET" | tr -d '[:space:]')"
+[[ "$TARGET_SIZE_BYTES" =~ ^[0-9]+$ ]] || die "Не удалось определить точный размер $TARGET."
+(( TARGET_SIZE_BYTES >= 75*1024*1024*1024 && TARGET_SIZE_BYTES <= 100*1024*1024*1024 )) || die "Для этой приватной установки ожидается отдельный раздел 75–100 GiB (~87,45 GB). Размер $TARGET выходит за безопасный диапазон."
 partition_is_mounted "$TARGET" && die "Раздел $TARGET уже смонтирован. Размонтируй его и повтори запуск."
 
 DISK_NAME="$(lsblk -dnro PKNAME "$TARGET" | tr -d '[:space:]')"
@@ -235,8 +238,13 @@ if (( ${#ESP_SAME_DISK[@]} > 0 )); then
     ESP_CANDIDATES=("${ESP_SAME_DISK[@]}")
 else
     ESP_CANDIDATES=("${ESP_OTHER_DISK[@]}")
+    if (( ${#ESP_CANDIDATES[@]} > 0 )); then
+        warn "Windows EFI System Partition находится не на том же диске, что $TARGET."
+        read -r -p "Продолжить с отдельным EFI-диском? [y/N] " external_esp_answer
+        case "${external_esp_answer,,}" in y|yes|д|да) ;; *) die "Отдельный EFI-диск не подтверждён." ;; esac
+    fi
 fi
-(( ${#ESP_CANDIDATES[@]} > 0 )) || die "Не найден EFI-раздел с Windows Boot Manager. Ничего не форматировал."
+(( ${#ESP_CANDIDATES[@]} > 0 )) || die "Не найден EFI-раздел с Windows Boot Manager на внутреннем диске. Ничего не форматировал."
 
 if [[ -n "${OLIOS_ESP_PARTITION:-}" ]]; then
     ESP="$(readlink -f "$OLIOS_ESP_PARTITION")"
@@ -564,6 +572,11 @@ if ! grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf
 fi
 if ! grep -Eq '^[[:space:]]*scanfor[[:space:]]' "$REFIND_DIR/refind.conf"; then
     printf '\nscanfor internal,external,optical\n' >> "$REFIND_DIR/refind.conf"
+fi
+if grep -Eq '^[[:space:]]*default_selection[[:space:]]' "$REFIND_DIR/refind.conf"; then
+    sed -i -E 's/^[[:space:]]*default_selection[[:space:]].*/default_selection OliOS/' "$REFIND_DIR/refind.conf"
+else
+    printf '\ndefault_selection OliOS\n' >> "$REFIND_DIR/refind.conf"
 fi
 
 log "Создаю отдельную UEFI-запись OliOS rEFInd. Windows Boot Manager не удаляется."
