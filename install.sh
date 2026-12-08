@@ -13,6 +13,7 @@ LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
 DRY_RUN=0
 TARGET_MOUNTED_BY_SCRIPT=0
+KEEP_TARGET_MOUNTS=0
 
 cleanup_target_mounts() {
     if (( TARGET_MOUNTED_BY_SCRIPT )); then
@@ -23,16 +24,24 @@ cleanup_target_mounts() {
     fi
 }
 
+on_exit() {
+    local status=$?
+    if (( ! KEEP_TARGET_MOUNTS )); then
+        cleanup_target_mounts
+    fi
+    return "$status"
+}
+trap on_exit EXIT
+
 log()  { printf '\n[OliOS] %s\n' "$*"; }
 ok()   { printf '\n[OliOS OK] %s\n' "$*"; }
 warn() { printf '\n[OliOS WARNING] %s\n' "$*" >&2; }
-die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; cleanup_target_mounts; exit 1; }
+die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; exit 1; }
 
 on_error() {
     local status=$?
     printf '\n[OliOS] Установка прервана (код %s). Журнал: %s\n' "$status" "$LOG_FILE" >&2
     printf '[OliOS] Другие разделы автоматически не очищались.\n' >&2
-    cleanup_target_mounts
     exit "$status"
 }
 trap on_error ERR
@@ -579,6 +588,7 @@ fi
 read -r -p "Размонтировать разделы и перезагрузить компьютер сейчас? [Y/n] " reboot_answer
 case "${reboot_answer,,}" in
     n|no|н|нет)
+        KEEP_TARGET_MOUNTS=1
         log "Оставляю систему смонтированной в /mnt. Для завершения вручную выполни: umount -R /mnt"
         ;;
     *)
