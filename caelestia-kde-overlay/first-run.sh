@@ -14,7 +14,7 @@ log() { printf '\n[OliOS / Caelestia KDE] %s\n' "$*"; }
 
 disable_autostart() {
     if [[ -f "$AUTOSTART" ]]; then
-        mv -f "$AUTOSTART" "$AUTOSTART_DISABLED"
+        mv -f "$AUTOSTART" "$AUTOSTART_DISABLED" || true
         log "Автозапуск отключён после ошибки, чтобы не открывать это окно при каждом входе."
         log "После исправления причины повтори вручную: /usr/local/bin/olios-caelestia-first-run"
     fi
@@ -85,7 +85,7 @@ log "Он установит полную оболочку, затем upstream 
 log "Проверь предлагаемые приложения и SDDM-настройки в мастере. rEFInd остаётся загрузчиком OliOS."
 cd "$CHECKOUT"
 set +e
-CAELESTIA_BUILD_JOBS="${CAELESTIA_BUILD_JOBS:-2}" bash scripts/setup.sh
+CAELESTIA_BUILD_JOBS="${CAELESTIA_BUILD_JOBS:-2}" MAKEFLAGS="${MAKEFLAGS:--j2}" CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}" bash scripts/setup.sh
 status=$?
 set -e
 
@@ -98,9 +98,20 @@ if (( status == 0 )); then
     # after the desktop is configured; failure here must not undo Caelestia.
     if command -v yay >/dev/null 2>&1; then
         log "Устанавливаю Thorium Browser из AUR..."
-        if yay -S --needed --noconfirm thorium-browser-bin; then
-            if command -v xdg-settings >/dev/null 2>&1; then
-                xdg-settings set default-web-browser thorium-browser.desktop >/dev/null 2>&1 || true
+        if MAKEFLAGS="${MAKEFLAGS:--j2}" yay -S --needed --noconfirm thorium-browser-bin; then
+            browser_desktop=""
+            for candidate in thorium-browser.desktop org.chromium.Thorium.desktop; do
+                if [[ -f "/usr/share/applications/$candidate" || -f "$HOME/.local/share/applications/$candidate" ]]; then
+                    browser_desktop="$candidate"
+                    break
+                fi
+            done
+            if [[ -n "$browser_desktop" ]]; then
+                xdg-settings set default-web-browser "$browser_desktop" >/dev/null 2>&1 || true
+                xdg-mime default "$browser_desktop" x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml >/dev/null 2>&1 || true
+                log "Thorium назначен браузером по умолчанию ($browser_desktop)."
+            else
+                log "WARNING: desktop-файл Thorium не найден; назначь браузер по умолчанию в настройках KDE."
             fi
             log "Thorium Browser установлен."
         else
@@ -111,7 +122,7 @@ if (( status == 0 )); then
     fi
 else
     if [[ -f "$AUTOSTART" ]]; then
-        mv "$AUTOSTART" "$AUTOSTART_DISABLED"
+        mv "$AUTOSTART" "$AUTOSTART_DISABLED" || true
     fi
     log "Установщик завершился с кодом $status."
     log "Автозапуск отключён, чтобы окно не открывалось при каждом входе."
