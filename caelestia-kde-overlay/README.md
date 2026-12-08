@@ -22,7 +22,7 @@ The main component dispatcher calls:
 OLIOS_CAELESTIA_USER="$TARGET_USER" bash /root/olios-install-caelestia-kde.sh
 ```
 
-The standalone lockscreen package is intentionally **not installed or activated** by the main installer. Only the complete `caelestia.desktop` shell, containing the OliOS overlay, is selected as Plasma's shell package.
+The standalone `olios-caelestia.desktop` package is installed and selected first as a fallback **KDE ScreenLocker greeter only**. KDE's `kscreenlocker_greet` reads `ShellPackage` from `plasmashellrc`; this does not replace the ordinary Plasma desktop shell or its panels. When the full Caelestia setup succeeds, it installs the same OliOS QML overlay inside the complete upstream greeter package `caelestia.desktop` and changes the greeter selection to that package. If full setup fails or is cancelled, the standalone OliOS greeter remains usable.
 
 ## Manual retry
 
@@ -43,7 +43,7 @@ Log file:
 - This stages the integration during OS installation; the full shell is installed at first graphical login.
 - The upstream setup wizard controls optional packages and desktop configuration. Review its choices, especially optional KDE applications and the SDDM theme. rEFInd remains OliOS's boot manager; SDDM is only the graphical login manager.
 - The upstream Caelestia shell is a full Plasma customization and replaces the normal panel/launcher experience.
-- CI verifies staging, the pinned upstream file layout, lockscreen overlay wiring and IPC delegation. Only a real Plasma Wayland session can verify Quickshell startup, panels, widgets, lock/unlock and authentication.
+- CI verifies staging, the pinned upstream file layout, lockscreen overlay wiring and IPC delegation. Only a real Plasma Wayland session can verify Quickshell startup, panels, widgets, lock/unlock and authentication. The lock-screen setting is a ScreenLocker greeter setting, not a replacement for Plasma's desktop shell.
 - Upstream source is pinned to `b6ec5e56e9ecc8c6b7fea44bb0b1c74265a3a259` (Caelestia 2.7.6).
 
 Upstream: https://github.com/caelestia-kde/caelestia
