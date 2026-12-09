@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OLIOS-INSTALLER-FIX: 2026-12-09 — external ESP support and interactive stdin safety.
+# OLIOS-INSTALLER-FIX v0.1.2: 2026-12-09 — fixed Oliray profile, fixed target, Moscow timezone, EFI path.
 # OliOS one-command installer for the official Arch Linux ISO.
 # Run: curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 set -Eeuo pipefail
