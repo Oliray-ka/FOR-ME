@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# OLIOS-INSTALLER-FIX v0.1.2: 2026-12-09 — fixed Oliray profile, fixed target, Moscow timezone, EFI path.
+# OLIOS-INSTALLER v0.1.3: 2026-12-09 — passwordless account, Plasma autologin, passwordless sudo.
 # OliOS one-command installer for the official Arch Linux ISO.
 # Run: curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 set -Eeuo pipefail
 export LANG=C
 export LC_ALL=C
 
-OLIOS_VERSION="0.1.2"
+OLIOS_VERSION="0.1.3"
 # Private first-install profile for Oliray.
 OLIOS_TARGET_PARTITION_DEFAULT="/dev/nvme0n1p2"
 OLIOS_USERNAME_DEFAULT="oliray"
