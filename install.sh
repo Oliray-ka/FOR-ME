@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OLIOS-INSTALLER-FIX: 2026-12-09 — external ESP support, interactive stdin safety, English-only output.
+# OLIOS-INSTALLER-FIX: 2026-12-09 — external ESP support and interactive stdin safety.
 # OliOS one-command installer for the official Arch Linux ISO.
 # Run: curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 set -Eeuo pipefail
@@ -19,7 +19,7 @@ KEEP_TARGET_MOUNTS=0
 cleanup_target_mounts() {
     if (( TARGET_MOUNTED_BY_SCRIPT )); then
         if mountpoint -q "$MNT"; then
-            umount -R "$MNT" || warn "Installer warning; see /var/log/olios-install.log."
+            umount -R "$MNT" || warn "Не удалось автоматически размонтировать /mnt. Выполни: umount -R /mnt"
         fi
         TARGET_MOUNTED_BY_SCRIPT=0
     fi
@@ -44,8 +44,8 @@ die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; exit 1; }
 
 on_error() {
     local status=$?
-    printf 'OliOS installer output.\\n' "$status" "$LOG_FILE" >&2
-    printf 'OliOS installer output.\\n' >&2
+    printf '\n[OliOS] Установка прервана (код %s). Журнал: %s\n' "$status" "$LOG_FILE" >&2
+    printf '[OliOS] Другие разделы автоматически не очищались.\n' >&2
     exit "$status"
 }
 trap on_error ERR
@@ -54,14 +54,14 @@ usage() {
     cat <<'HELP'
 OliOS installer
 
-Run from the official Arch Linux ISO:
+Запуск из официального Arch Linux ISO:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 
-Options:
-  --dry-run   Check environment and select partitions without formatting.
-  --help      Show this help.
+Опции:
+  --dry-run   Проверить окружение и выбрать разделы, ничего не форматировать.
+  --help      Показать эту справку.
 
-Optional environment variables:
+Переменные окружения (необязательно):
   OLIOS_TARGET_PARTITION=/dev/nvme0n1pX
   OLIOS_ESP_PARTITION=/dev/nvme0n1pY
   OLIOS_USERNAME=oli
@@ -69,8 +69,8 @@ Optional environment variables:
   OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=1
   OLIOS_INSTALL_CAELESTIA_KDE=1
 
-This script does not repartition disks. It formats only the selected
-OliOS partition and does not format the existing EFI System Partition.
+Скрипт не переразмечает диск. Он форматирует только выбранный
+раздел OliOS и не форматирует EFI System Partition Windows.
 HELP
 }
 
@@ -78,13 +78,13 @@ for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY_RUN=1 ;;
         --help|-h) usage; exit 0 ;;
-        *) die "Installer check failed; see /var/log/olios-install.log." ;;
+        *) die "Неизвестный параметр: $arg" ;;
     esac
 done
 
-[[ "$EUID" -eq 0 ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ -f /etc/arch-release ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ -d /sys/firmware/efi ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$EUID" -eq 0 ]] || die "Запусти установщик из Arch ISO от root."
+[[ -f /etc/arch-release ]] || die "Это не Arch Linux Live. Загрузи официальный Arch ISO."
+[[ -d /sys/firmware/efi ]] || die "Система загружена не в UEFI-режиме. Перезагрузи Arch ISO в UEFI."
 [[ -x /usr/bin/pacman ]] || die "pacman was not found."
 [[ -t 0 ]] || die "Interactive stdin is required. Do not pipe this script into bash; run it from a file or use bash <(curl ...)."
 
@@ -92,22 +92,22 @@ mkdir -p /var/log
 exec > >(tee -a "$LOG_FILE") 2>&1
 
 log "OliOS installer v$OLIOS_VERSION"
-log "Installer step."
+log "Проверяю UEFI, интернет и инструменты."
 
 mkdir -p /sys/firmware/efi/efivars
 if ! mountpoint -q /sys/firmware/efi/efivars; then
-    mount -t efivarfs efivarfs /sys/firmware/efi/efivars || die "Installer check failed; see /var/log/olios-install.log."
+    mount -t efivarfs efivarfs /sys/firmware/efi/efivars || die "Не удалось подключить efivarfs; управление UEFI-записями недоступно."
 fi
 EFIVARS_OPTIONS="$(findmnt -rn -o OPTIONS /sys/firmware/efi/efivars 2>/dev/null || true)"
-[[ ",$EFIVARS_OPTIONS," == *,rw,* ]] || die "Installer check failed; see /var/log/olios-install.log."
-efibootmgr -v >/tmp/olios-efiboot-preflight.txt 2>&1 || die "Installer check failed; see /var/log/olios-install.log."
-grep -q '^BootCurrent: ' /tmp/olios-efiboot-preflight.txt || die "Installer check failed; see /var/log/olios-install.log."
-grep -q '^BootOrder: ' /tmp/olios-efiboot-preflight.txt || die "Installer check failed; see /var/log/olios-install.log."
+[[ ",$EFIVARS_OPTIONS," == *,rw,* ]] || die "UEFI NVRAM смонтирована только для чтения; не буду устанавливать систему без возможности проверить загрузочную запись."
+efibootmgr -v >/tmp/olios-efiboot-preflight.txt 2>&1 || die "efibootmgr не может прочитать UEFI NVRAM."
+grep -q '^BootCurrent: ' /tmp/olios-efiboot-preflight.txt || die "UEFI не сообщает BootCurrent; установка загрузчика будет небезопасна."
+grep -q '^BootOrder: ' /tmp/olios-efiboot-preflight.txt || die "UEFI не сообщает BootOrder; остановка до форматирования."
 
 for var in /sys/firmware/efi/efivars/SecureBoot-*; do
     [[ -f "$var" ]] || continue
     secure_boot="$(od -An -t u1 -j4 -N1 "$var" 2>/dev/null | tr -d ' ')"
-    [[ "$secure_boot" != "1" ]] || die "Installer check failed; see /var/log/olios-install.log."
+    [[ "$secure_boot" != "1" ]] || die "Secure Boot включён. Отключи Secure Boot в BIOS/UEFI и снова запусти установщик."
     break
 done
 
@@ -118,11 +118,11 @@ for attempt in {1..15}; do
     fi
     sleep 1
 done
-log "Installer step."
+log "Время Live-среды: $(date -Is)"
 curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://archlinux.org/ >/dev/null \
-    || die "Installer check failed; see /var/log/olios-install.log."
+    || die "Не удалось подключиться к archlinux.org. Проверь интернет и дату/время в Live-среде."
 
-log "Installer step."
+log "Устанавливаю инструменты для безопасного определения разделов."
 pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync
 
 # Enable multilib in the temporary Live environment so pacstrap can install
@@ -134,10 +134,10 @@ if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
 Include = /etc/pacman.d/mirrorlist
 MULTILIB
 fi
-grep -q '^\[multilib\]' /etc/pacman.conf || die "Installer check failed; see /var/log/olios-install.log."
+grep -q '^\[multilib\]' /etc/pacman.conf || die "Не удалось включить multilib."
 # The new multilib database did not exist during the initial Live update.
 # Sync it now, before resolving lib32-* packages and before any disk operation.
-pacman -Sy --noconfirm || die "Installer check failed; see /var/log/olios-install.log."
+pacman -Sy --noconfirm || die "Не удалось обновить базы пакетов multilib."
 
 PACKAGES=(
     base linux linux-firmware intel-ucode linux-headers
@@ -162,12 +162,12 @@ PACKAGES=(
     libsecret ksshaskpass wl-clipboard cliphist inotify-tools trash-cli jq
     power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
 )
-log "Installer step."
+log "Проверяю доступность всех пакетов OliOS в текущих репозиториях Arch."
 pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt \
-    || die "Installer check failed; see /var/log/olios-install.log."
+    || die "Не удалось разрешить полный список пакетов. Целевой раздел ещё не форматировался."
 PACKAGE_COUNT="$(wc -l < /tmp/olios-package-plan.txt | tr -d '[:space:]')"
-(( PACKAGE_COUNT > 0 )) || die "Installer check failed; see /var/log/olios-install.log."
-log "Installer step."
+(( PACKAGE_COUNT > 0 )) || die "Arch вернул пустой план пакетов."
+log "План пакетов OliOS разрешён: $PACKAGE_COUNT пакетов."
 
 PART_JSON="$(lsblk -J -b -o PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,PKNAME)"
 mapfile -t PART_ROWS < <(
@@ -175,7 +175,7 @@ mapfile -t PART_ROWS < <(
       [.path, (.size|tostring), (.fstype // "-"), (.parttype // "-"),
        (.label // "-"), (.partlabel // "-"), (.pkname // "-")] | @tsv' <<<"$PART_JSON"
 )
-(( ${#PART_ROWS[@]} > 0 )) || die "Installer check failed; see /var/log/olios-install.log."
+(( ${#PART_ROWS[@]} > 0 )) || die "Не удалось получить список разделов через lsblk."
 
 is_partition() {
     [[ -b "$1" ]] && [[ "$(lsblk -dnro TYPE "$1" 2>/dev/null | tr -d '[:space:]')" == "part" ]]
@@ -194,13 +194,13 @@ partition_is_mounted() {
     return 1
 }
 
-log "Installer step."
+log "Текущая разметка дисков. Пока ничего не меняется."
 lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,MODEL,MOUNTPOINTS
 
 TARGET=""
 if [[ -n "${OLIOS_TARGET_PARTITION:-}" ]]; then
     TARGET="$(readlink -f "$OLIOS_TARGET_PARTITION")"
-    is_partition "$TARGET" || die "Installer check failed; see /var/log/olios-install.log."
+    is_partition "$TARGET" || die "OLIOS_TARGET_PARTITION должен указывать на существующий раздел, а не на весь диск."
 else
     TARGET_CANDIDATES=()
     for row in "${PART_ROWS[@]}"; do
@@ -214,44 +214,44 @@ else
 
     if (( ${#TARGET_CANDIDATES[@]} == 1 )); then
         TARGET="${TARGET_CANDIDATES[0]}"
-        log "Installer step."
+        log "Найден единственный раздел подходящего размера (примерно 87,45 GB): $TARGET"
     elif (( ${#TARGET_CANDIDATES[@]} > 1 )); then
-        log "Installer step."
+        log "Найдено несколько разделов подходящего размера. Выбери бывший Windows O:."
         for i in "${!TARGET_CANDIDATES[@]}"; do
             p="${TARGET_CANDIDATES[$i]}"
             printf '  %s) %s  %s  %s\n' "$((i+1))" "$p" "$(lsblk -dnro SIZE "$p")" "$(lsblk -dnro FSTYPE "$p")"
         done
-        read -r -p "Enter the requested value: " choice
-        [[ "$choice" =~ ^[0-9]+$ ]] || die "Installer check failed; see /var/log/olios-install.log."
-        (( choice >= 1 && choice <= ${#TARGET_CANDIDATES[@]} )) || die "Installer check failed; see /var/log/olios-install.log."
+        read -r -p "Номер раздела OliOS: " choice
+        [[ "$choice" =~ ^[0-9]+$ ]] || die "Неверный номер раздела."
+        (( choice >= 1 && choice <= ${#TARGET_CANDIDATES[@]} )) || die "Номер раздела вне списка."
         TARGET="${TARGET_CANDIDATES[$((choice-1))]}"
     else
-        die "Installer check failed; see /var/log/olios-install.log."
+        die "Не найден раздел размером 75–100 GiB. Проверь lsblk и запусти с OLIOS_TARGET_PARTITION=/dev/..."
     fi
 fi
 
 TARGET="$(readlink -f "$TARGET")"
-is_partition "$TARGET" || die "Installer check failed; see /var/log/olios-install.log."
+is_partition "$TARGET" || die "Выбранный объект не является разделом: $TARGET"
 TARGET_TYPE="$(lsblk -dnro PARTTYPE "$TARGET" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-[[ "$TARGET_TYPE" != "$ESP_GUID" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$TARGET_TYPE" != "$ESP_GUID" ]] || die "Нельзя использовать EFI System Partition как корневой раздел OliOS."
 TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
-case "${TARGET_FS,,}" in vfat|fat|fat16|fat32|swap) die "Installer check failed; see /var/log/olios-install.log." ;; esac
+case "${TARGET_FS,,}" in vfat|fat|fat16|fat32|swap) die "Выбранный раздел имеет неподходящую файловую систему: $TARGET_FS" ;; esac
 TARGET_SIZE_BYTES="$(lsblk -dnro SIZE -b "$TARGET" | tr -d '[:space:]')"
-[[ "$TARGET_SIZE_BYTES" =~ ^[0-9]+$ ]] || die "Installer check failed; see /var/log/olios-install.log."
-(( TARGET_SIZE_BYTES >= 75*1024*1024*1024 && TARGET_SIZE_BYTES <= 100*1024*1024*1024 )) || die "Installer check failed; see /var/log/olios-install.log."
-partition_is_mounted "$TARGET" && die "Installer check failed; see /var/log/olios-install.log."
+[[ "$TARGET_SIZE_BYTES" =~ ^[0-9]+$ ]] || die "Не удалось определить точный размер $TARGET."
+(( TARGET_SIZE_BYTES >= 75*1024*1024*1024 && TARGET_SIZE_BYTES <= 100*1024*1024*1024 )) || die "Для этой приватной установки ожидается отдельный раздел 75–100 GiB (~87,45 GB). Размер $TARGET выходит за безопасный диапазон."
+partition_is_mounted "$TARGET" && die "Раздел $TARGET уже смонтирован. Размонтируй его и повтори запуск."
 
 DISK_NAME="$(lsblk -dnro PKNAME "$TARGET" | tr -d '[:space:]')"
-[[ -n "$DISK_NAME" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -n "$DISK_NAME" ]] || die "Не удалось определить физический диск для $TARGET."
 DISK="/dev/$DISK_NAME"
-[[ "$(lsblk -dnro PTTYPE "$DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$(lsblk -dnro RM "$DISK" | tr -d '[:space:]')" == "0" ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$(lsblk -dnro TRAN "$DISK" | tr -d '[:space:]')" != "usb" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$(lsblk -dnro PTTYPE "$DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Диск $DISK не использует GPT. Установщик не будет менять таблицу разделов."
+[[ "$(lsblk -dnro RM "$DISK" | tr -d '[:space:]')" == "0" ]] || die "Выбран съёмный диск. Установка на USB/съёмные диски заблокирована."
+[[ "$(lsblk -dnro TRAN "$DISK" | tr -d '[:space:]')" != "usb" ]] || die "Выбран USB-диск, а не внутренний NVMe/SATA-диск."
 
 DISK_MODEL="$(lsblk -dnro MODEL "$DISK" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 TARGET_SIZE="$(lsblk -dnro SIZE "$TARGET" | tr -d '[:space:]')"
 
-log "Installer step."
+log "Проверяю Windows EFI System Partition."
 ESP_SAME_DISK=()
 ESP_OTHER_DISK=()
 
@@ -296,135 +296,135 @@ else
     fi
 fi
 (( ${#ESP_CANDIDATES[@]} > 0 )); then
-        warn "Installer warning; see /var/log/olios-install.log."
-        read -r -p "Enter the requested value: " external_esp_answer
-        case "${external_esp_answer,,}" in y|yes) ;; *) die "Installer check failed; see /var/log/olios-install.log." ;; esac
+        warn "Windows EFI System Partition находится не на том же диске, что $TARGET."
+        read -r -p "Продолжить с отдельным EFI-диском? [y/N] " external_esp_answer
+        case "${external_esp_answer,,}" in y|yes|д|да) ;; *) die "Отдельный EFI-диск не подтверждён." ;; esac
     fi
 fi
-(( ${#ESP_CANDIDATES[@]} > 0 )) || die "Installer check failed; see /var/log/olios-install.log."
+(( ${#ESP_CANDIDATES[@]} > 0 )) || die "Не найден EFI-раздел с Windows Boot Manager на внутреннем диске. Ничего не форматировал."
 
 if [[ -n "${OLIOS_ESP_PARTITION:-}" ]]; then
     ESP="$(readlink -f "$OLIOS_ESP_PARTITION")"
-    is_partition "$ESP" || die "Installer check failed; see /var/log/olios-install.log."
+    is_partition "$ESP" || die "OLIOS_ESP_PARTITION должен быть существующим разделом."
     found=0
     for candidate in "${ESP_CANDIDATES[@]}"; do [[ "$candidate" == "$ESP" ]] && found=1; done
-    (( found == 1 )) || die "Installer check failed; see /var/log/olios-install.log."
+    (( found == 1 )) || die "Выбранный EFI-раздел не содержит Windows Boot Manager."
 elif (( ${#ESP_CANDIDATES[@]} == 1 )); then
     ESP="${ESP_CANDIDATES[0]}"
 else
-    log "Installer step."
+    log "Найдено несколько EFI-разделов Windows. Выбери общий EFI-раздел."
     for i in "${!ESP_CANDIDATES[@]}"; do
         p="${ESP_CANDIDATES[$i]}"
         printf '  %s) %s  %s  %s\n' "$((i+1))" "$p" "$(lsblk -dnro SIZE "$p")" "$(lsblk -dnro PKNAME "$p")"
     done
-    read -r -p "Enter the requested value: " choice
-    [[ "$choice" =~ ^[0-9]+$ ]] || die "Installer check failed; see /var/log/olios-install.log."
-    (( choice >= 1 && choice <= ${#ESP_CANDIDATES[@]} )) || die "Installer check failed; see /var/log/olios-install.log."
+    read -r -p "Номер EFI-раздела: " choice
+    [[ "$choice" =~ ^[0-9]+$ ]] || die "Неверный номер EFI-раздела."
+    (( choice >= 1 && choice <= ${#ESP_CANDIDATES[@]} )) || die "Номер EFI-раздела вне списка."
     ESP="${ESP_CANDIDATES[$((choice-1))]}"
 fi
 
 ESP="$(readlink -f "$ESP")"
-partition_is_mounted "$ESP" && die "Installer check failed; see /var/log/olios-install.log."
+partition_is_mounted "$ESP" && die "EFI-раздел $ESP уже смонтирован в другом месте."
 ESP_PARTNUM="$(lsblk -dnro PARTN "$ESP" | tr -d '[:space:]')"
 ESP_DISK_NAME="$(lsblk -dnro PKNAME "$ESP" | tr -d '[:space:]')"
 ESP_DISK="/dev/$ESP_DISK_NAME"
-[[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$ESP" != "$TARGET" ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$(lsblk -dnro PTTYPE "$ESP_DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$(lsblk -dnro RM "$ESP_DISK" | tr -d '[:space:]')" == "0" ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$(lsblk -dnro TRAN "$ESP_DISK" | tr -d '[:space:]')" != "usb" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Не удалось определить устройство EFI-раздела."
+[[ "$ESP" != "$TARGET" ]] || die "Корневой раздел и EFI-раздел совпали."
+[[ "$(lsblk -dnro PTTYPE "$ESP_DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Диск EFI-раздела $ESP_DISK не использует GPT."
+[[ "$(lsblk -dnro RM "$ESP_DISK" | tr -d '[:space:]')" == "0" ]] || die "EFI-раздел находится на съёмном диске."
+[[ "$(lsblk -dnro TRAN "$ESP_DISK" | tr -d '[:space:]')" != "usb" ]] || die "EFI-раздел находится на USB-диске."
 
 # Check the Windows ESP has room for a new rEFInd install and a backup of
 # any existing EFI/refind directory before the target partition is erased.
 ESP_CHECK_DIR="$(mktemp -d /run/olios-esp-space.XXXXXX)"
 if ! mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR"; then
     rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
-    die "Installer check failed; see /var/log/olios-install.log."
+    die "Не удалось проверить свободное место на Windows EFI-разделе."
 fi
 if ! ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"; then
     umount "$ESP_CHECK_DIR" || true
     rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
-    die "Installer check failed; see /var/log/olios-install.log."
+    die "Не удалось определить свободное место на Windows EFI-разделе."
 fi
 ESP_OLD_REFIND_BYTES=0
 if [[ -d "$ESP_CHECK_DIR/EFI/refind" ]]; then
     if ! ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"; then
         umount "$ESP_CHECK_DIR" || true
         rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
-        die "Installer check failed; see /var/log/olios-install.log."
+        die "Не удалось оценить размер старой папки rEFInd на EFI."
     fi
 fi
 umount "$ESP_CHECK_DIR"
 rmdir "$ESP_CHECK_DIR"
 ESP_MIN_FREE_BYTES=$((20 * 1024 * 1024 + ESP_OLD_REFIND_BYTES))
-[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Installer check failed; see /var/log/olios-install.log."
-(( ESP_FREE_BYTES >= ESP_MIN_FREE_BYTES )) || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Не удалось определить свободное место на Windows EFI-разделе."
+(( ESP_FREE_BYTES >= ESP_MIN_FREE_BYTES )) || die "На Windows EFI мало места: свободно $(numfmt --to=iec --suffix=B "$ESP_FREE_BYTES"), нужно минимум $(numfmt --to=iec --suffix=B "$ESP_MIN_FREE_BYTES") с учётом резервной копии старого rEFInd."
 
 printf '\n'
-printf 'OliOS installer output.\\n'
-printf 'OliOS installer output.\\n' "$TARGET"
-printf 'OliOS installer output.\\n' "$DISK" "${DISK_MODEL:-model unavailable}"
-printf 'OliOS installer output.\\n' "$(numfmt --to=iec --suffix=B "$TARGET_SIZE")"
-printf 'OliOS installer output.\\n' "${TARGET_FS:-unknown}"
+printf '==================== ПРОВЕРЬ ПЕРЕД ФОРМАТИРОВАНИЕМ ====================\n'
+printf 'Целевой раздел OliOS : %s\n' "$TARGET"
+printf 'Физический диск      : %s (%s)\n' "$DISK" "${DISK_MODEL:-модель не определена}"
+printf 'Размер целевого      : %s\n' "$(numfmt --to=iec --suffix=B "$TARGET_SIZE")"
+printf 'Текущая файловая система : %s\n' "${TARGET_FS:-неизвестно}"
 printf 'Windows EFI          : %s\n' "$ESP"
-printf 'OliOS installer output.\\n' "$ESP_DISK"
-printf 'OliOS installer output.\\n' "$ESP"
-printf 'OliOS installer output.\\n' "$TARGET"
-printf 'OliOS installer output.\\n'
-printf 'OliOS installer output.\\n'
+printf 'EFI-диск             : %s\n' "$ESP_DISK"
+printf 'Windows loader       : %s/EFI/Microsoft/Boot/bootmgfw.efi (проверен)\n' "$ESP"
+printf 'Файловая система     : ext4 (только на %s)\n' "$TARGET"
+printf 'Таблица разделов     : НЕ ИЗМЕНЯЕТСЯ\n'
+printf 'Windows EFI-файлы    : НЕ ФОРМАТИРУЮТСЯ И НЕ УДАЛЯЮТСЯ\n'
 printf '======================================================================\n\n'
 
 if (( DRY_RUN )); then
-    ok "Operation completed."
+    ok "Проверка завершена. --dry-run: никаких изменений не внесено."
     exit 0
 fi
 
 if [[ -n "${OLIOS_USERNAME:-}" ]]; then
     USERNAME="$OLIOS_USERNAME"
 else
-    read -r -p "Enter the requested value: " USERNAME
+    read -r -p "Имя пользователя OliOS [oli]: " USERNAME
     USERNAME="${USERNAME:-oli}"
 fi
-[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ "$USERNAME" != "root" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Некорректное имя пользователя."
+[[ "$USERNAME" != "root" ]] || die "Нельзя использовать root как обычного пользователя."
 
 PASSWORD=""
 PASSWORD_CONFIRM=""
 while :; do
-    read -r -s -p "Enter the requested value: " PASSWORD
+    read -r -s -p "Пароль пользователя $USERNAME (не менее 8 символов): " PASSWORD
     printf '\n'
-    [[ ${#PASSWORD} -ge 8 ]] || { warn "Installer warning; see /var/log/olios-install.log."; continue; }
-    [[ "$PASSWORD" != *:* ]] || { warn "Installer warning; see /var/log/olios-install.log."; continue; }
-    read -r -s -p "Enter the requested value: " PASSWORD_CONFIRM
+    [[ ${#PASSWORD} -ge 8 ]] || { warn "Пароль слишком короткий."; continue; }
+    [[ "$PASSWORD" != *:* ]] || { warn "Двоеточие в пароле не поддерживается chpasswd."; continue; }
+    read -r -s -p "Повтори пароль: " PASSWORD_CONFIRM
     printf '\n'
     [[ "$PASSWORD" == "$PASSWORD_CONFIRM" ]] && break
-    warn "Installer warning; see /var/log/olios-install.log."
+    warn "Пароли не совпадают."
 done
 unset PASSWORD_CONFIRM
 
 TIMEZONE="${OLIOS_TIMEZONE:-}"
 if [[ -z "$TIMEZONE" ]]; then
-    read -r -p "Enter the requested value: " TIMEZONE
+    read -r -p "Часовой пояс [Europe/Moscow]: " TIMEZONE
     TIMEZONE="${TIMEZONE:-Europe/Moscow}"
 fi
-[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Installer check failed; see /var/log/olios-install.log."
-[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Некорректный формат часового пояса."
+[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Часовой пояс $TIMEZONE не найден."
 
 # Download and validate the selected rEFInd theme before the target partition is erased.
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 THEME_STAGE="$WORK_DIR/rEFInd-glassy"
 mkdir -p "$THEME_STAGE"
-log "Installer step."
+log "Заранее скачиваю и проверяю тему rEFInd Glassy."
 curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz" \
-    || die "Installer check failed; see /var/log/olios-install.log."
+    || die "Не удалось скачать rEFInd Glassy. Раздел OliOS ещё не форматировался."
 tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
-[[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "Архив rEFInd Glassy повреждён или имеет неожиданный формат. Ничего не форматировалось."
 
-log "Installer step."
-pacman -Sw --needed --noconfirm refind || die "Installer check failed; see /var/log/olios-install.log."
+log "Проверяю содержимое Arch-пакета rEFInd до форматирования."
+pacman -Sw --needed --noconfirm refind || die "Не удалось скачать пакет rEFInd. Раздел OliOS ещё не форматировался."
 REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
-[[ -n "$REFIND_PACKAGE" && -f "$REFIND_PACKAGE" ]] || die "Installer check failed; see /var/log/olios-install.log."
-bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' || die "Installer check failed; see /var/log/olios-install.log."
+[[ -n "$REFIND_PACKAGE" && -f "$REFIND_PACKAGE" ]] || die "Пакет rEFInd не появился в pacman cache."
+bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' || die "В пакете rEFInd нет ext4_x64.efi. Установка остановлена до форматирования."
 
 COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
 COMPONENTS_AVAILABLE=0
@@ -432,16 +432,16 @@ if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$C
     chmod 700 "$COMPONENT_SCRIPT"
     COMPONENTS_AVAILABLE=1
 else
-    warn "Installer warning; see /var/log/olios-install.log."
+    warn "Не удалось заранее скачать модуль дополнительных компонентов. Базовая OliOS всё равно будет установлена."
 fi
 
-read -r -p "Enter the requested value: " FORMAT_CONFIRM
-[[ "$FORMAT_CONFIRM" == "FORMAT $TARGET" ]] || die "Installer check failed; see /var/log/olios-install.log."
+read -r -p "Для очистки ТОЛЬКО $TARGET введи точно: FORMAT $TARGET : " FORMAT_CONFIRM
+[[ "$FORMAT_CONFIRM" == "FORMAT $TARGET" ]] || die "Подтверждение не совпало. Ничего не форматировалось."
 
-[[ ! -e "$MNT/var/lib/pacman/local" ]] || die "Installer check failed; see /var/log/olios-install.log."
-mountpoint -q "$MNT" && die "Installer check failed; see /var/log/olios-install.log."
+[[ ! -e "$MNT/var/lib/pacman/local" ]] || die "$MNT уже содержит установленную систему. Очисти /mnt вручную перед установкой."
+mountpoint -q "$MNT" && die "$MNT уже смонтирован. Размонтируй его перед запуском."
 
-log "Installer step."
+log "Форматирую только $TARGET в ext4."
 wipefs --all --force "$TARGET"
 mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
 
@@ -450,23 +450,23 @@ mount "$TARGET" "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=1
 mount "$ESP" "$ESP_MNT"
 
-log "Installer step."
+log "Устанавливаю Arch Linux и графическую основу OliOS."
 pacstrap -K "$MNT" "${PACKAGES[@]}"
 
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
-grep -q '^\[multilib\]' "$MNT/etc/pacman.conf" || die "Installer check failed; see /var/log/olios-install.log."
+grep -q '^\[multilib\]' "$MNT/etc/pacman.conf" || die "В целевой pacman.conf не активирован multilib."
 
-log "Installer step."
+log "Создаю fstab по UUID. Windows ESP подключается в /efi и не форматируется."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
-grep -q ' /efi ' "$MNT/etc/fstab" || die "Installer check failed; see /var/log/olios-install.log."
+grep -q ' /efi ' "$MNT/etc/fstab" || die "EFI-раздел не попал в fstab."
 # Keep the shared Windows ESP root-only inside OliOS.
 sed -i -E '/[[:space:]]\/efi[[:space:]]/ {
     s/(^|,)fmask=[^,]+/\1fmask=0077/
     s/(^|,)dmask=[^,]+/\1dmask=0077/
 }' "$MNT/etc/fstab"
 
-log "Installer step."
+log "Настраиваю OliOS, пользователя, локаль и системные службы."
 arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" <<'CHROOT'
 set -Eeuo pipefail
 USERNAME="$1"
@@ -566,7 +566,7 @@ if [[ -d /var/lib/iwd ]]; then
             [[ -f "$profile" ]] || continue
             install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
         done
-        log "Installer step."
+        log "Сохранены Wi-Fi-профили iwd из Live-среды (секреты доступны только root)."
     fi
     shopt -u nullglob
 fi
@@ -580,7 +580,7 @@ if [[ -d /etc/NetworkManager/system-connections ]]; then
             [[ -f "$profile" ]] || continue
             install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
         done
-        log "Installer step."
+        log "Сохранены профили NetworkManager из Live-среды."
     fi
     shopt -u nullglob
 fi
@@ -588,34 +588,34 @@ fi
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd
 unset PASSWORD
 
-log "Installer step."
+log "Добавляю Flathub."
 if ! arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo; then
-    warn "Installer warning; see /var/log/olios-install.log."
+    warn "Flathub не удалось добавить из Live-среды. После загрузки OliOS выполни: flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo"
 fi
 
 ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
-[[ -n "$ROOT_UUID" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -n "$ROOT_UUID" ]] || die "Не удалось получить UUID ext4-раздела."
 cat > "$MNT/boot/refind_linux.conf" <<EOF
 "Boot OliOS" "root=UUID=$ROOT_UUID rw initrd=\boot\intel-ucode.img initrd=\boot\initramfs-linux.img"
 "Boot OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=\boot\intel-ucode.img initrd=\boot\initramfs-linux-fallback.img"
 EOF
 
-log "Installer step."
+log "Устанавливаю rEFInd и ext4-драйвер на Windows EFI без форматирования."
 REFIND_SOURCE="$MNT/usr/share/refind"
 REFIND_DIR="$ESP_MNT/EFI/refind"
-[[ -f "$REFIND_SOURCE/refind_x64.efi" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -f "$REFIND_SOURCE/refind_x64.efi" ]] || die "Пакет refind не содержит refind_x64.efi."
 EXT4_DRIVER="$(find "$REFIND_SOURCE/drivers_x64" -maxdepth 1 -type f -iname 'ext4_x64.efi' -print -quit 2>/dev/null || true)"
-[[ -n "$EXT4_DRIVER" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -n "$EXT4_DRIVER" ]] || die "Не найден ext4_x64.efi. rEFInd не будет установлен без драйвера."
 
 if [[ -d "$REFIND_DIR" ]]; then
     BACKUP_DIR="$ESP_MNT/EFI/refind-backup-$(date +%Y%m%d-%H%M%S)"
-    log "Installer step."
+    log "Найдена старая папка rEFInd. Сохраняю копию в $BACKUP_DIR."
     cp -a "$REFIND_DIR" "$BACKUP_DIR"
 fi
 
 # Start from a clean known-good config and only the single ext4 driver needed
 # for OliOS. The old installation remains available in the backup directory.
-[[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "Не найден refind.conf-sample."
 install -d "$REFIND_DIR"
 install -m 0644 "$REFIND_SOURCE/refind_x64.efi" "$REFIND_DIR/refind_x64.efi"
 install -m 0644 "$REFIND_SOURCE/refind.conf-sample" "$REFIND_DIR/refind.conf"
@@ -626,7 +626,7 @@ install -m 0644 "$EXT4_DRIVER" "$REFIND_DIR/drivers_x64/ext4_x64.efi"
 
 # Copy stock icon/font resources; Glassy supplies its own theme artwork.
 for asset_dir in icons fonts; do
-    [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "Installer check failed; see /var/log/olios-install.log."
+    [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "В пакете rEFInd отсутствует каталог $asset_dir."
     cp -a "$REFIND_SOURCE/$asset_dir" "$REFIND_DIR/"
 done
 
@@ -657,14 +657,14 @@ else
     printf '\ndefault_selection OliOS\n' >> "$REFIND_DIR/refind.conf"
 fi
 
-log "Installer step."
+log "Создаю отдельную UEFI-запись OliOS rEFInd. Windows Boot Manager не удаляется."
 efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" \
     --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd' --unicode
 
 NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\* OliOS rEFInd$/\1/p' | tail -n1)"
-[[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Не удалось определить созданную UEFI-запись OliOS rEFInd."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
-[[ -n "$CURRENT_BOOT_ORDER" ]] || die "Installer check failed; see /var/log/olios-install.log."
+[[ -n "$CURRENT_BOOT_ORDER" ]] || die "UEFI не вернул текущий BootOrder; не буду перезаписывать его вслепую."
 NEW_BOOT_ORDER="$NEW_BOOT_ID"
 IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
 for entry in "${ORDER_ENTRIES[@]}"; do
@@ -672,9 +672,9 @@ for entry in "${ORDER_ENTRIES[@]}"; do
     NEW_BOOT_ORDER+=",${entry}"
 done
 efibootmgr --bootorder "$NEW_BOOT_ORDER"
-log "Installer step."
+log "OliOS rEFInd установлен первым в UEFI BootOrder; Windows Boot Manager остаётся в списке."
 
-log "Installer step."
+log "Проверяю и предлагаю удалить старые UEFI-записи Linux."
 BOOT_CURRENT="$(efibootmgr | sed -n 's/^BootCurrent: //p' | tr -d '[:space:]')"
 mapfile -t BOOT_LINES < <(efibootmgr -v | grep -E '^Boot[0-9A-Fa-f]{4}\*?[[:space:]]+' || true)
 OLD_IDS=()
@@ -693,29 +693,29 @@ for line in "${BOOT_LINES[@]}"; do
 done
 
 if (( ${#OLD_IDS[@]} == 0 )); then
-    log "Installer step."
+    log "Старых UEFI-записей с известными Linux-метками не найдено."
 else
-    printf 'OliOS installer output.\\n'
+    printf '\nНайдены возможные старые записи Linux:\n'
     for i in "${!OLD_IDS[@]}"; do
         printf '  Boot%s  %s\n' "${OLD_IDS[$i]}" "${OLD_LABELS[$i]}"
     done
-    printf 'OliOS installer output.\\n'
+    printf '\nУдаление затрагивает только выбранную запись UEFI NVRAM, не файлы на EFI-разделе.\n'
     for i in "${!OLD_IDS[@]}"; do
-        read -r -p "Enter the requested value: " remove_answer
+        read -r -p "Удалить Boot${OLD_IDS[$i]} (${OLD_LABELS[$i]})? [y/N] " remove_answer
         case "${remove_answer,,}" in
-            y|yes)
+            y|yes|д|да)
                 if efibootmgr --bootnum "${OLD_IDS[$i]}" --delete-bootnum; then
-                    ok "Operation completed."
+                    ok "Удалена UEFI-запись Boot${OLD_IDS[$i]}."
                 else
-                    warn "Installer warning; see /var/log/olios-install.log."
+                    warn "Не удалось удалить Boot${OLD_IDS[$i]}."
                 fi
                 ;;
-            *) log "Installer step." ;;
+            *) log "Оставляю Boot${OLD_IDS[$i]} без изменений." ;;
         esac
     done
 fi
 
-log "Installer step."
+log "Устанавливаю дополнительные компоненты OliOS."
 if (( COMPONENTS_AVAILABLE )); then
     if ! OLIOS_INSTALL_MAYONNAISE="${OLIOS_INSTALL_MAYONNAISE:-1}" \
          OLIOS_INSTALL_CAELESTIA_LOCKSCREEN="${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" \
@@ -723,29 +723,29 @@ if (( COMPONENTS_AVAILABLE )); then
          MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
          OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
          bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-        warn "Installer warning; see /var/log/olios-install.log."
+        warn "Один или несколько необязательных компонентов не установились. Базовая OliOS сохранена; смотри журналы в /var/log целевой системы."
     fi
 else
-    warn "Installer warning; see /var/log/olios-install.log."
+    warn "Дополнительные компоненты пропущены: модуль не удалось скачать до начала установки."
 fi
 
 mkdir -p "$MNT/var/log"
 cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
 sync
 
-ok "Operation completed."
-printf 'OliOS installer output.\\n' \
+ok "Установка OliOS завершена."
+printf '\nСистема: OliOS\nПользователь: %s\nКорневой раздел: %s\nWindows EFI: %s (не форматировался)\nЗагрузчик: OliOS rEFInd + Glassy\nЖурнал: /var/log/olios-install.log\n' \
     "$USERNAME" "$TARGET" "$ESP"
 
 if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
     rm -rf "$WORK_DIR"
 fi
 
-read -r -p "Enter the requested value: " reboot_answer
+read -r -p "Размонтировать разделы и перезагрузить компьютер сейчас? [Y/n] " reboot_answer
 case "${reboot_answer,,}" in
-    n|no)
+    n|no|н|нет)
         KEEP_TARGET_MOUNTS=1
-        log "Installer step."
+        log "Оставляю систему смонтированной в /mnt. Для завершения вручную выполни: umount -R /mnt"
         ;;
     *)
         sync
