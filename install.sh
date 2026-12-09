@@ -3,8 +3,14 @@
 # OliOS one-command installer for the official Arch Linux ISO.
 # Run: curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 set -Eeuo pipefail
+export LANG=C
+export LC_ALL=C
 
-OLIOS_VERSION="0.1.1"
+OLIOS_VERSION="0.1.2"
+# Private first-install profile for Oliray.
+OLIOS_TARGET_PARTITION_DEFAULT="/dev/nvme0n1p2"
+OLIOS_USERNAME_DEFAULT="oliray"
+OLIOS_TIMEZONE_DEFAULT="Europe/Moscow"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 REFIND_GLASSY_REV="dcf38ccca2d4503dcd632549347e5a1ecdf8c100"
 ESP_GUID="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
@@ -62,9 +68,7 @@ Options:
   --help      Show this help.
 
 Optional environment variables:
-  OLIOS_TARGET_PARTITION=/dev/nvme0n1pX
   OLIOS_ESP_PARTITION=/dev/nvme0n1pY
-  OLIOS_USERNAME=oli
   OLIOS_INSTALL_MAYONNAISE=1
   OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=1
   OLIOS_INSTALL_CAELESTIA_KDE=1
@@ -197,39 +201,9 @@ partition_is_mounted() {
 log "Current disk layout. No disk changes have been made."
 lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,MODEL,MOUNTPOINTS
 
-TARGET=""
-if [[ -n "${OLIOS_TARGET_PARTITION:-}" ]]; then
-    TARGET="$(readlink -f "$OLIOS_TARGET_PARTITION")"
-    is_partition "$TARGET" || die "OLIOS_TARGET_PARTITION must point to an existing partition, not an entire disk."
-else
-    TARGET_CANDIDATES=()
-    for row in "${PART_ROWS[@]}"; do
-        IFS=$'\t' read -r p size fs ptype label partlabel pkname <<<"$row"
-        [[ "${ptype,,}" != "$ESP_GUID" ]] || continue
-        case "${fs,,}" in vfat|fat|fat16|fat32|swap) continue ;; esac
-        (( size >= 75*1024*1024*1024 && size <= 100*1024*1024*1024 )) || continue
-        partition_is_mounted "$p" && continue
-        TARGET_CANDIDATES+=("$p")
-    done
-
-    if (( ${#TARGET_CANDIDATES[@]} == 1 )); then
-        TARGET="${TARGET_CANDIDATES[0]}"
-        log "Found the only partition in the expected size range (~87.45 GB): $TARGET"
-    elif (( ${#TARGET_CANDIDATES[@]} > 1 )); then
-        log "Multiple partitions match the expected size. Select the reserved OliOS partition."
-        for i in "${!TARGET_CANDIDATES[@]}"; do
-            p="${TARGET_CANDIDATES[$i]}"
-            printf '  %s) %s  %s  %s\n' "$((i+1))" "$p" "$(lsblk -dnro SIZE "$p")" "$(lsblk -dnro FSTYPE "$p")"
-        done
-        read -r -p "OliOS partition number: " choice
-        [[ "$choice" =~ ^[0-9]+$ ]] || die "Invalid partition number."
-        (( choice >= 1 && choice <= ${#TARGET_CANDIDATES[@]} )) || die "Partition number is out of range."
-        TARGET="${TARGET_CANDIDATES[$((choice-1))]}"
-    else
-        die "No 75–100 GiB partition found. Check lsblk and set OLIOS_TARGET_PARTITION=/dev/..."
-    fi
-fi
-
+TARGET="$(readlink -f "$OLIOS_TARGET_PARTITION_DEFAULT")"
+is_partition "$TARGET" || die "The configured OliOS partition $OLIOS_TARGET_PARTITION_DEFAULT does not exist or is not a partition."
+log "Using the preconfigured OliOS target partition: $TARGET"
 TARGET="$(readlink -f "$TARGET")"
 is_partition "$TARGET" || die "Selected device is not a partition: $TARGET"
 TARGET_TYPE="$(lsblk -dnro PARTTYPE "$TARGET" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
@@ -373,15 +347,10 @@ if (( DRY_RUN )); then
     exit 0
 fi
 
-if [[ -n "${OLIOS_USERNAME:-}" ]]; then
-    USERNAME="$OLIOS_USERNAME"
-else
-    read -r -p "OliOS username [oli]: " USERNAME
-    USERNAME="${USERNAME:-oli}"
-fi
-[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid username."
+USERNAME="$OLIOS_USERNAME_DEFAULT"
+[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 [[ "$USERNAME" != "root" ]] || die "The root account cannot be used as the regular user."
-
+log "Configured user: $USERNAME"
 PASSWORD=""
 PASSWORD_CONFIRM=""
 while :; do
@@ -396,14 +365,10 @@ while :; do
 done
 unset PASSWORD_CONFIRM
 
-TIMEZONE="${OLIOS_TIMEZONE:-}"
-if [[ -z "$TIMEZONE" ]]; then
-    read -r -p "Timezone [Europe/Moscow]: " TIMEZONE
-    TIMEZONE="${TIMEZONE:-Europe/Moscow}"
-fi
-[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Invalid timezone format."
-[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Timezone $TIMEZONE was not found."
-
+TIMEZONE="$OLIOS_TIMEZONE_DEFAULT"
+[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Invalid configured timezone format."
+[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Configured timezone $TIMEZONE was not found."
+log "Configured timezone: $TIMEZONE"
 # Download and validate the selected rEFInd theme before the target partition is erased.
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 THEME_STAGE="$WORK_DIR/rEFInd-glassy"
@@ -668,46 +633,7 @@ done
 efibootmgr --bootorder "$NEW_BOOT_ORDER"
 log "OliOS rEFInd is first in UEFI BootOrder; existing boot entries remain in the list."
 
-log "Checking for old Linux UEFI entries and offering individual removal."
-BOOT_CURRENT="$(efibootmgr | sed -n 's/^BootCurrent: //p' | tr -d '[:space:]')"
-mapfile -t BOOT_LINES < <(efibootmgr -v | grep -E '^Boot[0-9A-Fa-f]{4}\*?[[:space:]]+' || true)
-OLD_IDS=()
-OLD_LABELS=()
-for line in "${BOOT_LINES[@]}"; do
-    id="${line:4:4}"
-    [[ "$id" != "$BOOT_CURRENT" ]] || continue
-    label="$(sed -E 's/^Boot[[:xdigit:]]{4}\*?[[:space:]]+//; s/[[:space:]]+HD\(.*$//; s/[[:space:]]+File\(.*$//' <<<"$line")"
-    case "${label,,}" in *windows*|*microsoft*|*olios*) continue ;; esac
-    case "${label,,}" in
-        *arch*|*grub*|*refind*|*ubuntu*|*debian*|*fedora*|*manjaro*|*opensuse*|*cachyos*|*endeavour*|*garuda*|*nixos*|*pop!*|*kali*|*mint*|*linux\ boot\ manager*)
-            OLD_IDS+=("$id")
-            OLD_LABELS+=("$label")
-            ;;
-    esac
-done
-
-if (( ${#OLD_IDS[@]} == 0 )); then
-    log "No old UEFI entries with recognized Linux labels were found."
-else
-    printf '\nPossible old Linux UEFI entries found:\n'
-    for i in "${!OLD_IDS[@]}"; do
-        printf '  Boot%s  %s\n' "${OLD_IDS[$i]}" "${OLD_LABELS[$i]}"
-    done
-    printf '\nRemoval affects only the selected UEFI NVRAM entry, not files on the ESP.\n'
-    for i in "${!OLD_IDS[@]}"; do
-        read -r -p "Delete Boot${OLD_IDS[$i]} (${OLD_LABELS[$i]})? [y/N] " remove_answer
-        case "${remove_answer,,}" in
-            y|yes)
-                if efibootmgr --bootnum "${OLD_IDS[$i]}" --delete-bootnum; then
-                    ok "Removed UEFI entry Boot${OLD_IDS[$i]}."
-                else
-                    warn "Could not remove Boot${OLD_IDS[$i]}."
-                fi
-                ;;
-            *) log "Leaving Boot${OLD_IDS[$i]} unchanged." ;;
-        esac
-    done
-fi
+# Preserve all pre-existing UEFI entries; OliOS adds its own entry only.
 
 log "Installing optional OliOS components."
 if (( COMPONENTS_AVAILABLE )); then
