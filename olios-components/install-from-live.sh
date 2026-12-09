@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# OLIOS-COMPONENTS-FIX: 2026-12-09 — English-only installer output.
 # One entry point for optional OliOS desktop components from the stock Arch live ISO.
 # Run after Arch, KDE Plasma and the first user exist under /mnt.
 set -Eeuo pipefail
@@ -15,14 +16,14 @@ die() { echo "[OliOS components] $*" >&2; exit 1; }
 log() { echo "[OliOS components] $*"; }
 warn() { echo "[OliOS components] WARNING: $*" >&2; }
 
-[[ "$EUID" -eq 0 ]] || die "Запусти от root в Live-среде Arch."
-command -v arch-chroot >/dev/null || die "arch-chroot не найден."
-command -v curl >/dev/null || die "curl не найден."
-[[ -x "$TARGET_ROOT/usr/bin/pacman" ]] || die "В $TARGET_ROOT не установлена базовая Arch-система."
-[[ -f "$TARGET_ROOT/etc/pacman.conf" ]] || die "Не найден pacman.conf целевой системы."
+[[ "$EUID" -eq 0 ]] || die "Run as root in the Arch Live environment."
+command -v arch-chroot >/dev/null || die "arch-chroot was not found."
+command -v curl >/dev/null || die "curl was not found."
+[[ -x "$TARGET_ROOT/usr/bin/pacman" ]] || die "The base Arch system is not installed at $TARGET_ROOT."
+[[ -f "$TARGET_ROOT/etc/pacman.conf" ]] || die "The target system pacman.conf was not found."
 
 if [[ -n "$TARGET_USER" ]] && ! arch-chroot "$TARGET_ROOT" getent passwd "$TARGET_USER" >/dev/null; then
-    die "Пользователь '$TARGET_USER' не найден в целевой системе."
+    die "User '$TARGET_USER' was not found in the target system."
 fi
 
 cleanup() {
@@ -32,7 +33,7 @@ trap cleanup EXIT
 
 install_component() {
     local name="$1" path="$2" target_script="$3"
-    log "Загружаю модуль $name..."
+    log "Downloading component $name..."
     curl -fsSL --retry 3 --retry-delay 2 "$REPO_RAW/$path" -o "$TARGET_ROOT/root/$target_script" || return 1
     chmod 700 "$TARGET_ROOT/root/$target_script"
 }
@@ -41,12 +42,12 @@ if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
     if install_component "Mayonnaise RU" \
         "mayonnaise-ru-overlay/install-arch.sh" \
         "olios-install-mayonnaise.sh"; then
-        log "Собираю и устанавливаю Mayonnaise RU..."
+        log "Building and installing Mayonnaise RU..."
         if arch-chroot "$TARGET_ROOT" env \
             OLIOS_MAYONNAISE_AUTO=1 \
             MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
             bash /root/olios-install-mayonnaise.sh; then
-            log "Mayonnaise RU установлена."
+            log "Mayonnaise RU installed."
 
             # Use the packaged Mayonnaise apps as the new user's default handlers.
             # Keep the original KDE applications installed as dependencies/fallbacks.
@@ -68,42 +69,42 @@ for mime in audio/mpeg audio/flac audio/x-flac audio/ogg audio/x-vorbis+ogg audi
 done
 MIME
             then
-                log "Приложения Mayonnaise назначены стандартными обработчиками папок, изображений, видео и музыки."
+                log "Mayonnaise apps were set as default handlers for folders, images, video, and music."
             else
-                warn "Не удалось автоматически назначить все ассоциации Mayonnaise; приложения всё равно установлены."
+                warn "Could not assign all Mayonnaise file associations automatically; the apps are still installed."
             fi
         else
-            warn "Mayonnaise RU не установилась; базовая OliOS и другие модули не затрагиваются."
+            warn "Mayonnaise RU failed to install; the base OliOS system and other components are unaffected."
             FAILED+=("Mayonnaise RU")
         fi
     else
-        warn "Не удалось загрузить модуль Mayonnaise RU."
+        warn "Could not download the Mayonnaise RU component."
         FAILED+=("Mayonnaise RU: загрузка")
     fi
 else
-    log "Mayonnaise пропущена по настройке OLIOS_INSTALL_MAYONNAISE."
+    log "Mayonnaise was skipped by OLIOS_INSTALL_MAYONNAISE."
 fi
 
 if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
     if [[ -z "$TARGET_USER" ]]; then
-        warn "Для включения Caelestia Lock Screen нужен логин целевого пользователя: передай его вторым аргументом."
+        warn "Caelestia Lock Screen requires the target username as the second argument."
         FAILED+=("Caelestia Lock Screen: не задан пользователь")
     elif install_component "Caelestia Lock Screen" \
         "caelestia-lockscreen-overlay/install-arch.sh" \
         "olios-install-caelestia-lockscreen.sh"; then
-        log "Собираю и устанавливаю отдельный Caelestia Lock Screen..."
+        log "Building and installing the standalone Caelestia Lock Screen..."
         if arch-chroot "$TARGET_ROOT" env \
             OLIOS_CAELESTIA_AUTO=1 \
             OLIOS_LOCKSCREEN_USER="$TARGET_USER" \
             OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
             bash /root/olios-install-caelestia-lockscreen.sh; then
-            log "Caelestia Lock Screen установлен и включён для $TARGET_USER."
+            log "Caelestia Lock Screen installed and enabled for $TARGET_USER."
         else
-            warn "Caelestia Lock Screen не установился; стандартная блокировка KDE остаётся доступной."
+            warn "Caelestia Lock Screen failed to install; the standard KDE screen locker remains available."
             FAILED+=("Caelestia Lock Screen")
         fi
     else
-        warn "Не удалось загрузить модуль Caelestia Lock Screen."
+        warn "Could not download the Caelestia Lock Screen component."
         FAILED+=("Caelestia Lock Screen: загрузка")
     fi
 else
@@ -112,32 +113,32 @@ fi
 
 if [[ "${OLIOS_INSTALL_CAELESTIA_KDE:-1}" == "1" ]]; then
     if [[ -z "$TARGET_USER" ]]; then
-        warn "Для Caelestia KDE нужен логин целевого пользователя: передай его вторым аргументом."
+        warn "Caelestia KDE requires the target username as the second argument."
         FAILED+=("Caelestia KDE: не задан пользователь")
     elif install_component "Caelestia KDE (полная оболочка)" \
         "caelestia-kde-overlay/install-arch.sh" \
         "olios-install-caelestia-kde.sh"; then
-        log "Подготавливаю полный Caelestia KDE для первого графического входа..."
+        log "Preparing full Caelestia KDE for the first graphical login..."
         if arch-chroot "$TARGET_ROOT" env \
             OLIOS_CAELESTIA_USER="$TARGET_USER" \
             bash /root/olios-install-caelestia-kde.sh; then
-            log "Мастер полной Caelestia KDE подготовлен для первого входа $TARGET_USER."
+            log "The full Caelestia KDE first-login setup is ready for $TARGET_USER."
         else
-            warn "Не удалось подготовить Caelestia KDE; уже установленные компоненты остаются доступны."
+            warn "Could not prepare Caelestia KDE; already installed components remain available."
             FAILED+=("Caelestia KDE")
         fi
     else
-        warn "Не удалось загрузить модуль Caelestia KDE."
+        warn "Could not download the Caelestia KDE component."
         FAILED+=("Caelestia KDE: загрузка")
     fi
 else
-    log "Полная Caelestia KDE пропущена по настройке OLIOS_INSTALL_CAELESTIA_KDE."
+    log "Full Caelestia KDE was skipped by OLIOS_INSTALL_CAELESTIA_KDE."
 fi
 
 if ((${#FAILED[@]})); then
-    warn "Не удалось установить необязательные компоненты: ${FAILED[*]}"
-    warn "Продолжай установку OliOS; для повторной попытки используй этот модуль после загрузки в систему."
+    warn "Optional components failed to install: ${FAILED[*]}"
+    warn "Continue the OliOS installation. To retry, run this module after booting into the installed system."
     exit 1
 fi
 
-log "Все выбранные дополнительные компоненты установлены."
+log "All selected optional components were installed."
