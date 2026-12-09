@@ -351,19 +351,8 @@ USERNAME="$OLIOS_USERNAME_DEFAULT"
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 [[ "$USERNAME" != "root" ]] || die "The root account cannot be used as the regular user."
 log "Configured user: $USERNAME"
-PASSWORD=""
-PASSWORD_CONFIRM=""
-while :; do
-    read -r -s -p "Password for $USERNAME (at least 8 characters): " PASSWORD
-    printf '\n'
-    [[ ${#PASSWORD} -ge 8 ]] || { warn "Password is too short."; continue; }
-    [[ "$PASSWORD" != *:* ]] || { warn "A colon is not supported in passwords by chpasswd."; continue; }
-    read -r -s -p "Repeat password: " PASSWORD_CONFIRM
-    printf '\n'
-    [[ "$PASSWORD" == "$PASSWORD_CONFIRM" ]] && break
-    warn "Passwords do not match."
-done
-unset PASSWORD_CONFIRM
+log "Password setup is disabled. OliOS will use automatic login and passwordless sudo."
+
 
 TIMEZONE="$OLIOS_TIMEZONE_DEFAULT"
 [[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Invalid configured timezone format."
@@ -470,6 +459,7 @@ EOF
 
 getent group wheel >/dev/null || groupadd wheel
 useradd --create-home --groups wheel --shell /bin/bash "$USERNAME"
+passwd -d "$USERNAME"
 
 # NetworkManager uses iwd as its Wi-Fi backend on OliOS.
 install -d /etc/NetworkManager/conf.d
@@ -479,7 +469,7 @@ wifi.backend=iwd
 EOF
 
 cat > /etc/sudoers.d/10-wheel <<'EOF'
-%wheel ALL=(ALL:ALL) ALL
+%wheel ALL=(ALL:ALL) NOPASSWD: ALL
 EOF
 chmod 0440 /etc/sudoers.d/10-wheel
 visudo -cf /etc/sudoers.d/10-wheel
@@ -489,6 +479,13 @@ passwd --lock root
 # deliberately uses SDDM. Never leave both display-manager services enabled.
 systemctl disable plasmalogin.service >/dev/null 2>&1 || true
 systemctl enable sddm.service
+install -d -m 0755 /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-olios-autologin.conf <<EOF
+[Autologin]
+User=$USERNAME
+Session=plasma
+Relogin=false
+EOF
 systemctl enable NetworkManager.service
 # NetworkManager manages its iwd backend itself; do not enable iwd.service separately.
 systemctl disable iwd.service >/dev/null 2>&1 || true
@@ -544,8 +541,6 @@ if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -u nullglob
 fi
 
-printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd
-unset PASSWORD
 
 log "Adding Flathub."
 if ! arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo; then
