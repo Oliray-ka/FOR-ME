@@ -369,7 +369,7 @@ tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
 [[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "The rEFInd Glassy archive is invalid or has an unexpected layout. Nothing has been formatted."
 
 log "Checking the Arch rEFInd package contents before formatting."
-pacman -Sw --needed --noconfirm refind || die "Could not download the rEFInd package. The OliOS partition has not been formatted."
+pacman -Sw --noconfirm refind || die "Could not download the rEFInd package. The OliOS partition has not been formatted."
 REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
 [[ -n "$REFIND_PACKAGE" && -f "$REFIND_PACKAGE" ]] || die "The rEFInd package was not found in the pacman cache."
 bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' || die "The rEFInd package does not contain ext4_x64.efi. Stopping before formatting."
