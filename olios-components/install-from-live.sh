@@ -79,7 +79,7 @@ MIME
         fi
     else
         warn "Could not download the Mayonnaise RU component."
-        FAILED+=("Mayonnaise RU: загрузка")
+        FAILED+=("Mayonnaise RU: download")
     fi
 else
     log "Mayonnaise was skipped by OLIOS_INSTALL_MAYONNAISE."
@@ -88,7 +88,7 @@ fi
 if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
     if [[ -z "$TARGET_USER" ]]; then
         warn "Caelestia Lock Screen requires the target username as the second argument."
-        FAILED+=("Caelestia Lock Screen: не задан пользователь")
+        FAILED+=("Caelestia Lock Screen: username not provided")
     elif install_component "Caelestia Lock Screen" \
         "caelestia-lockscreen-overlay/install-arch.sh" \
         "olios-install-caelestia-lockscreen.sh"; then
@@ -105,17 +105,17 @@ if [[ "${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" == "1" ]]; then
         fi
     else
         warn "Could not download the Caelestia Lock Screen component."
-        FAILED+=("Caelestia Lock Screen: загрузка")
+        FAILED+=("Caelestia Lock Screen: download")
     fi
 else
-    log "Caelestia Lock Screen пропущен по настройке OLIOS_INSTALL_CAELESTIA_LOCKSCREEN."
+    log "Caelestia Lock Screen skipped by OLIOS_INSTALL_CAELESTIA_LOCKSCREEN."
 fi
 
 if [[ "${OLIOS_INSTALL_CAELESTIA_KDE:-1}" == "1" ]]; then
     if [[ -z "$TARGET_USER" ]]; then
         warn "Caelestia KDE requires the target username as the second argument."
-        FAILED+=("Caelestia KDE: не задан пользователь")
-    elif install_component "Caelestia KDE (полная оболочка)" \
+        FAILED+=("Caelestia KDE: username not provided")
+    elif install_component "Caelestia KDE (full shell)" \
         "caelestia-kde-overlay/install-arch.sh" \
         "olios-install-caelestia-kde.sh"; then
         log "Preparing full Caelestia KDE for the first graphical login..."
@@ -129,7 +129,7 @@ if [[ "${OLIOS_INSTALL_CAELESTIA_KDE:-1}" == "1" ]]; then
         fi
     else
         warn "Could not download the Caelestia KDE component."
-        FAILED+=("Caelestia KDE: загрузка")
+        FAILED+=("Caelestia KDE: download")
     fi
 else
     log "Full Caelestia KDE was skipped by OLIOS_INSTALL_CAELESTIA_KDE."
