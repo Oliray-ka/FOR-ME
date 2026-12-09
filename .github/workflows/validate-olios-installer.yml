@@ -54,7 +54,7 @@ jobs:
               grep -Fq "mkfs.ext4 -F -L OliOS" install.sh
               ! grep -Eq "sgdisk|parted|fdisk" install.sh
               grep -Fq "EFI/Microsoft/Boot/bootmgfw.efi" install.sh
-              grep -Fq "Windows EFI-файлы" install.sh
+              grep -Fq "Existing EFI files: NOT FORMATTED OR DELETED" install.sh
               grep -Fq "20 * 1024 * 1024 + ESP_OLD_REFIND_BYTES" install.sh
               grep -Fq "systemctl disable plasmalogin.service" install.sh
               grep -Fq "systemctl enable sddm.service" install.sh
