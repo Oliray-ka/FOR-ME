@@ -14,7 +14,7 @@ set -Eeuo pipefail
 export LANG=C
 export LC_ALL=C
 
-USERNAME="\${1:-oliray}"
+USERNAME="${1:-oliray}"
 APP_ID="com.usebottles.bottles"
 FLATHUB_URL="https://flathub.org/repo/flathub.flatpakrepo"
 
@@ -53,7 +53,7 @@ cat > /usr/local/bin/olios-exe-handler <<'HANDLER'
 set -Eeuo pipefail
 
 APP_ID="com.usebottles.bottles"
-FILE="\${1:-}"
+FILE="${1:-}"
 
 if [[ -z "$FILE" ]]; then
     notify-send "OliOS" "No Windows application file was provided." 2>/dev/null || true
@@ -65,7 +65,7 @@ if [[ ! -f "$FILE" ]]; then
     exit 2
 fi
 
-case "\${FILE,,}" in
+case "${FILE,,}" in
     *.exe|*.msi|*.bat|*.cmd|*.lnk) ;;
     *)
         notify-send "OliOS" "This file type is not supported by the Windows application handler." 2>/dev/null || true
