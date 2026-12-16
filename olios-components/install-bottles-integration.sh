@@ -93,9 +93,6 @@ cat > /usr/share/mime/packages/olios-windows-applications.xml <<'MIME'
     <comment>Windows application</comment>
     <sub-class-of type="application/x-msdownload"/>
     <glob pattern="*.exe" weight="90"/>
-    <magic priority="90">
-      <match type="string" value="MZ" offset="0"/>
-    </magic>
   </mime-type>
   <mime-type type="application/x-olios-windows-installer">
     <comment>Windows Installer package</comment>
@@ -144,36 +141,36 @@ managed = {
     "application/x-olios-windows-shortcut",
 }
 lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-out = []
-in_defaults = False
-seen = set()
-for line in lines:
-    stripped = line.strip()
-    if stripped.startswith("[") and stripped.endswith("]"):
-        in_defaults = stripped == "[Default Applications]"
-        out.append(line)
-        continue
-    if in_defaults and "=" in line:
-        key = line.split("=", 1)[0].strip()
-        if key in managed:
-            if key not in seen:
-                out.append(f"{key}=olios-bottles-exe.desktop;")
-                seen.add(key)
-            continue
-    out.append(line)
+start = next((i for i, line in enumerate(lines) if line.strip() == "[Default Applications]"), None)
 
-missing = sorted(managed - seen)
-if missing:
-    if out and out[-1].strip():
-        out.append("")
-    if "[Default Applications]" not in out:
-        out.append("[Default Applications]")
-    out.extend(f"{mime}=olios-bottles-exe.desktop;" for mime in missing)
+if start is None:
+    if lines and lines[-1].strip():
+        lines.append("")
+    lines.append("[Default Applications]")
+    lines.extend(f"{mime}=olios-bottles-exe.desktop;" for mime in sorted(managed))
+else:
+    end = next(
+        (i for i in range(start + 1, len(lines))
+         if lines[i].strip().startswith("[") and lines[i].strip().endswith("]")),
+        len(lines),
+    )
+    section = []
+    seen = set()
+    for line in lines[start + 1:end]:
+        if "=" in line:
+            key = line.split("=", 1)[0].strip()
+            if key in managed:
+                if key not in seen:
+                    section.append(f"{key}=olios-bottles-exe.desktop;")
+                    seen.add(key)
+                continue
+        section.append(line)
+    section.extend(f"{mime}=olios-bottles-exe.desktop;" for mime in sorted(managed - seen))
+    lines = lines[:start + 1] + section + lines[end:]
 
 path.parent.mkdir(parents=True, exist_ok=True)
-path.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
+path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 PY
-
 log "Refreshing MIME and desktop databases."
 update-mime-database /usr/share/mime
 update-desktop-database /usr/share/applications
