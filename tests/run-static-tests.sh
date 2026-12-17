@@ -106,6 +106,12 @@ if grep -Fq 'CAELESTIA_FORCE_BUILD_SHELL=true' "$CAELESTIA"; then
 fi
 pass "Mayonnaise, Bottles, first-login Caelestia KDE and wallpaper wiring"
 
+grep -Fq 'THORIUM_VERSION="158.0.8127.41"' "$INSTALLER" || fail "Thorium M158 release missing"
+grep -Fq 'THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"' "$INSTALLER" || fail "Thorium release digest missing"
+grep -Fq 'THORIUM_ACTUAL_SHA256' "$INSTALLER" || fail "Thorium checksum is not verified"
+grep -Fq '$MNT/opt/thorium/Thorium.AppImage' "$INSTALLER" || fail "Thorium AppImage install path missing"
+grep -Fq 'Exec=/opt/thorium/Thorium.AppImage %U' "$INSTALLER" || fail "Thorium desktop launcher missing"
+grep -Fq 'fuse2' "$INSTALLER" || fail "Thorium AppImage FUSE runtime missing"
 grep -Fq 'dca66fdd2b7c8e0ceff1133dbf5ba552cfa486af88f807170dd9b6ca0909d745' "$ROOT/packages/paru-bin/PKGBUILD" || fail "paru-bin checksum missing"
 pass "Pinned paru-bin release checksum"
 
