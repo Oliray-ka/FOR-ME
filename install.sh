@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.0 — private hardware profile
+# OliOS installer 0.3.3 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.2"
+OLIOS_VERSION="0.3.3"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -29,7 +29,7 @@ CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-$.asc"
 TARGET_MOUNTED_BY_SCRIPT=0
 DRY_RUN=0
 
-printf "\nHello, Oli!\nOliOS installer v%s\n\n" "$OLIOS_VERSION"
+printf "\nHello, Oliray!\nOliOS installer v%s\n\n" "$OLIOS_VERSION"
 
 log()  { printf '\n[OliOS] %s\n' "$*"; }
 ok()   { printf '[OK] %s\n' "$*"; }
@@ -63,7 +63,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.2 installer
+OliOS 0.3.3 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
@@ -273,13 +273,12 @@ ESP_DISK="/dev/$ESP_DISK_NAME"
 WINDOWS_ESP="$ESP"
 WINDOWS_ESP_UUID="$(blkid -s UUID -o value "$WINDOWS_ESP")"
 [[ -n "$WINDOWS_ESP_UUID" ]] || die "Could not read the Windows EFI UUID."
-# The old OliOS root is disposable. Reserve 513 MiB at its end:
-# 1 MiB alignment gap + a dedicated 512 MiB FAT32 EFI partition.
+# Prepare the dedicated EFI immediately after the verified disk checks.
+# Reuse a correctly-sized p3 from an interrupted previous attempt; never shrink twice.
 TARGET_PARTNUM="$(lsblk -dnro PARTN "$TARGET" | tr -d '[:space:]')"
 [[ "$TARGET_PARTNUM" == "2" ]] || die "Expected OliOS to be partition 2 on the target NVMe."
 PART_TABLE="$(sfdisk --json "$DISK")" || die "Cannot read the target GPT partition table."
 PART_COUNT="$(jq '[.partitiontable.partitions[]] | length' <<<"$PART_TABLE")"
-[[ "$PART_COUNT" == "2" ]] || die "Expected exactly two existing partitions on the OliOS NVMe; refusing to repartition."
 P1_NODE="$(jq -r '.partitiontable.partitions[] | select(.node | endswith("p1")) | .node' <<<"$PART_TABLE")"
 P1_FS="$(lsblk -dnro FSTYPE "$P1_NODE" | tr -d '[:space:]')"
 [[ "${P1_FS,,}" == "ntfs" ]] || die "The first NVMe partition is not the expected NTFS games partition."
@@ -290,19 +289,63 @@ SECTOR_SIZE="$(blockdev --getss "$DISK")"
 ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))
 ALIGN_SECTORS=$((1024 * 1024 / SECTOR_SIZE))
 DISK_SECTORS="$(blockdev --getsz "$DISK")"
-CURRENT_TARGET_END=$((TARGET_START + TARGET_SECTORS))
-NEW_ESP_START=$(((CURRENT_TARGET_END + ALIGN_SECTORS - 1) / ALIGN_SECTORS * ALIGN_SECTORS))
-NEW_TARGET_SECTORS="$TARGET_SECTORS"
-RESIZE_TARGET=0
-# Recover safely if an earlier run shortened p2 but failed before creating p3:
-# first reuse any existing contiguous free space after p2 instead of shrinking it again.
-if (( NEW_ESP_START + ESP_SECTORS > DISK_SECTORS - 34 )); then
-    RESERVE_SECTORS=$((513 * 1024 * 1024 / SECTOR_SIZE))
-    NEW_TARGET_SECTORS=$((TARGET_SECTORS - RESERVE_SECTORS))
-    NEW_ESP_START=$(((TARGET_START + NEW_TARGET_SECTORS + ALIGN_SECTORS - 1) / ALIGN_SECTORS * ALIGN_SECTORS))
-    RESIZE_TARGET=1
+ESP_GUID="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+
+if (( PART_COUNT == 3 )); then
+    ESP="${DISK}p3"
+    [[ -b "$ESP" ]] || die "Partition table lists p3 but its device node is missing."
+    [[ "$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || die "Existing p3 is not an EFI System Partition."
+    EXISTING_ESP_BYTES="$(blockdev --getsize64 "$ESP")"
+    (( EXISTING_ESP_BYTES >= 511*1024*1024 && EXISTING_ESP_BYTES <= 513*1024*1024 )) || die "Existing p3 is not approximately 512 MiB."
+elif (( PART_COUNT == 2 )); then
+    CURRENT_TARGET_END=$((TARGET_START + TARGET_SECTORS))
+    NEW_ESP_START=$(((CURRENT_TARGET_END + ALIGN_SECTORS - 1) / ALIGN_SECTORS * ALIGN_SECTORS))
+    NEW_TARGET_SECTORS="$TARGET_SECTORS"
+    RESIZE_TARGET=0
+    if (( NEW_ESP_START + ESP_SECTORS > DISK_SECTORS - 34 )); then
+        RESERVE_SECTORS=$((513 * 1024 * 1024 / SECTOR_SIZE))
+        NEW_TARGET_SECTORS=$((TARGET_SECTORS - RESERVE_SECTORS))
+        NEW_ESP_START=$(((TARGET_START + NEW_TARGET_SECTORS + ALIGN_SECTORS - 1) / ALIGN_SECTORS * ALIGN_SECTORS))
+        RESIZE_TARGET=1
+    fi
+    (( NEW_TARGET_SECTORS > 0 && NEW_ESP_START + ESP_SECTORS <= DISK_SECTORS - 34 )) || die "There is not enough contiguous space for a 512 MiB OliOS EFI."
+    if (( DRY_RUN )); then
+        ok "Disk checks passed. Dry run: the 512 MiB EFI would be created at ${DISK}p3; no partitions changed."
+        exit 0
+    fi
+    log "Creating the 512 MiB OliOS EFI now, before package downloads."
+    if (( RESIZE_TARGET )); then
+        printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --no-act --partno "$TARGET_PARTNUM" "$DISK"
+        printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --partno "$TARGET_PARTNUM" "$DISK"
+        partx -u "$DISK"
+        udevadm settle
+    else
+        log "Enough unallocated space already exists after p2; no shrink needed."
+    fi
+    sfdisk --append "$DISK" <<EOF
+start=$NEW_ESP_START, size=$ESP_SECTORS, type=$ESP_GUID, name="OliOS EFI"
+EOF
+    partx -u "$DISK"
+    udevadm settle
+    ESP="${DISK}p3"
+    [[ -b "$ESP" ]] || die "The new EFI partition node $ESP did not appear."
+else
+    die "Expected two partitions, or a recoverable existing EFI p3; found $PART_COUNT."
 fi
-(( NEW_TARGET_SECTORS > 0 && NEW_ESP_START + ESP_SECTORS <= DISK_SECTORS - 34 )) || die "There is not enough contiguous space for a 512 MiB OliOS EFI."
+
+ESP_TYPE="$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+[[ "$ESP_TYPE" == "$ESP_GUID" ]] || die "The OliOS EFI partition type is incorrect."
+ESP_BYTES="$(blockdev --getsize64 "$ESP")"
+(( ESP_BYTES >= 511*1024*1024 && ESP_BYTES <= 513*1024*1024 )) || die "OliOS EFI is not approximately 512 MiB."
+ESP_FS="$(lsblk -dnro FSTYPE "$ESP" | tr -d '[:space:]')"
+if [[ "${ESP_FS,,}" != "vfat" ]]; then
+    [[ -z "$ESP_FS" ]] || die "Existing p3 has unexpected filesystem '$ESP_FS'; refusing to format it."
+    log "Formatting the new OliOS EFI as FAT32."
+    mkfs.fat -F32 -n OLIOS "$ESP"
+fi
+ESP_UUID="$(blkid -s UUID -o value "$ESP")"
+[[ -n "$ESP_UUID" ]] || die "Could not read the OliOS EFI UUID."
+ok "Dedicated OliOS EFI ready: $ESP (512 MiB)."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 log "Downloading and verifying Happ and Arduino IDE before formatting."
@@ -421,24 +464,6 @@ TIMEZONE="$EXPECTED_TIMEZONE"
 [[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Timezone $TIMEZONE was not found."
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 
-log "Creating a dedicated 512 MiB OliOS EFI partition; only the old OliOS root partition is resized."
-if (( RESIZE_TARGET )); then
-    printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --no-act --partno "$TARGET_PARTNUM" "$DISK"
-    printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --partno "$TARGET_PARTNUM" "$DISK"
-else
-    log "Using the already-free space after p2; no additional shrink is needed."
-fi
-sfdisk --append "$DISK" <<EOF
-start=$NEW_ESP_START, size=$ESP_SECTORS, type=$ESP_GUID, name="OliOS EFI"
-EOF
-partx -u "$DISK"
-udevadm settle
-ESP="${DISK}p3"
-[[ -b "$ESP" ]] || die "The new EFI partition node $ESP did not appear."
-[[ "$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || die "The new partition is not marked as an EFI System Partition."
-mkfs.fat -F32 -n OLIOS "$ESP"
-ESP_UUID="$(blkid -s UUID -o value "$ESP")"
-[[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
 log "Formatting only $TARGET as ext4."
 wipefs --all --force "$TARGET"
 mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
