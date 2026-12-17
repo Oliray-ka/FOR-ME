@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.4 — private hardware profile
+# OliOS installer 0.3.5 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.4"
+OLIOS_VERSION="0.3.5"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -12,9 +12,6 @@ EXPECTED_USER="oliray"
 EXPECTED_TIMEZONE="Europe/Moscow"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
-ARDUINO_IDE_VERSION="2.3.11"
-ARDUINO_IDE_URL="https://github.com/arduino/arduino-ide/releases/download/2.3.11/arduino-ide_2.3.11_Linux_64bit.AppImage"
-ARDUINO_IDE_SHA256="f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"
 MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
@@ -24,7 +21,7 @@ TARGET_MOUNTED_BY_SCRIPT=0
 CACHE_BIND_MOUNTED=0
 DRY_RUN=0
 
-printf "\nHello, Oliray!\nOliOS installer v%s\n\n" "$OLIOS_VERSION"
+printf "\nOli, Hi!\nOliOS installer v%s\n\n" "$OLIOS_VERSION"
 
 log()  { printf '\n[OliOS] %s\n' "$*"; }
 ok()   { printf '[OK] %s\n' "$*"; }
@@ -303,49 +300,32 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 ok "Dedicated OliOS EFI verified: $ESP (512 MiB)."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
-ARDUINO_IDE_STAGE="$WORK_DIR/Arduino-IDE.AppImage"
-curl -fL --retry 3 --connect-timeout 15 --max-time 1200 "$ARDUINO_IDE_URL" -o "$ARDUINO_IDE_STAGE" \
-    || die "Could not download Arduino IDE. No partition has been formatted."
-ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
-[[ "$ARDUINO_IDE_ACTUAL_SHA256" == "$ARDUINO_IDE_SHA256" ]] \
-    || die "Arduino IDE SHA-256 mismatch. No partition has been formatted."
-[[ "$(od -An -t x1 -N4 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] \
-    || die "Arduino IDE download is not an ELF AppImage."
-[[ "$(od -An -t x1 -j18 -N2 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "3e00" ]] \
-    || die "Arduino IDE AppImage is not an x86_64 ELF binary."
-chmod 0755 "$ARDUINO_IDE_STAGE"
 
-log "Preflighting the exact OliOS package set before formatting."
-CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
+log "Preparing the minimal Arch + KDE package set."
 PACKAGES=(
-    base base-devel linux linux-headers efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
-    sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
+    base base-devel linux linux-headers efibootmgr
+    linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    sudo git curl wget rsync ca-certificates jq
     networkmanager iwd
-    telegram-desktop discord
     plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor
     kwin polkit-kde-agent
-    sddm sddm-kcm dolphin dolphin-plugins ark konsole systemsettings xdg-desktop-portal xdg-desktop-portal-kde
-    qt6-wayland xorg-xwayland
-    grub breeze-grub flatpak
-    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
-    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
+    sddm sddm-kcm dolphin ark konsole systemsettings
+    xdg-desktop-portal xdg-desktop-portal-kde qt6-wayland xorg-xwayland
+    grub
+    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber
+    mesa libva vulkan-radeon vulkan-icd-loader
+    lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
     xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
-    ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd
-    cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
-    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem kpipewire krunner baloo networkmanager-qt
-    pulseaudio-qt libpipewire aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse libsecret ksshaskpass
-    wl-clipboard cliphist wl-clip-persist inotify-tools trash-cli jq power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
-    quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
-    imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config papirus-icon-theme adw-gtk-theme
-    ydotool avahi sndio bluez bluez-utils cups fuse2
-    breeze-cursors mangohud lib32-mangohud android-tools android-udev libepoxy kcmutils vulkan-headers
-    platformio-core platformio-core-udev esptool arduino-cli avrdude openocd
-    usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
+    cmake ninja pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative
+    qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
+    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem
+    kpipewire krunner baloo networkmanager-qt pulseaudio-qt libpipewire
+    aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse
+    libsecret ksshaskpass
+    quickshell matugen
+    breeze-cursors kcmutils vulkan-headers
+    usbutils libinput xkeyboard-config alsa-utils hwdata
 )
-ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
-pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
-    || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
-(( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
 
 # Do not pre-download packages into the Arch ISO overlay: it is RAM-backed and
 # can fill up long before the NVMe root partition does. pacstrap will download
@@ -361,7 +341,7 @@ printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TAR
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
 printf '  New OliOS EFI: %s (512 MiB, created and verified)\n' "${DISK}p3"
-printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
+printf '  Root FS     : ext4\n  Bootloader : GRUB\n'
 printf '  Disk table  : p2 is reduced only if free space after it is insufficient; p3 becomes OliOS EFI\n'
 printf '  Windows EFI : will not be formatted\n'
 
@@ -399,34 +379,11 @@ ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
 log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
 
-log "Verifying GRUB and Breeze package contents from the NVMe cache."
+log "Verifying the GRUB package contents from the NVMe cache."
 GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-BREEZE_GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'breeze-grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-[[ -n "$GRUB_PACKAGE" && -n "$BREEZE_GRUB_PACKAGE" ]] || die "GRUB or Breeze GRUB theme is missing from the target cache."
+[[ -n "$GRUB_PACKAGE" ]] || die "GRUB is missing from the target cache."
 bsdtar -tf "$GRUB_PACKAGE" > "$WORK_DIR/grub-package-files.txt" || die "Could not inspect GRUB package."
-bsdtar -tf "$BREEZE_GRUB_PACKAGE" > "$WORK_DIR/breeze-grub-package-files.txt" || die "Could not inspect Breeze GRUB package."
 grep -Fxq 'usr/bin/grub-install' "$WORK_DIR/grub-package-files.txt" || die "GRUB package is incomplete."
-grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' "$WORK_DIR/breeze-grub-package-files.txt" || die "Breeze GRUB theme package is incomplete."
-
-log "Installing official Arduino IDE 2 AppImage."
-install -d -m 0755 "$MNT/opt/arduino-ide" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
-install -m 0755 "$ARDUINO_IDE_STAGE" "$MNT/opt/arduino-ide/Arduino-IDE.AppImage"
-ln -sfn /opt/arduino-ide/Arduino-IDE.AppImage "$MNT/usr/local/bin/arduino-ide"
-cat > "$MNT/usr/share/applications/arduino-ide.desktop" <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=Arduino IDE 2
-GenericName=Arduino Development Environment
-Comment=Develop for Arduino-compatible boards
-Exec=/opt/arduino-ide/Arduino-IDE.AppImage %U
-TryExec=/opt/arduino-ide/Arduino-IDE.AppImage
-Icon=applications-development
-Terminal=false
-StartupNotify=true
-Categories=Development;Electronics;IDE;
-MimeType=text/x-arduino;
-DESKTOP
-chmod 0644 "$MNT/usr/share/applications/arduino-ide.desktop"
 # Package archives are already on the target through the cache bind mount.
 mkdir -p "$MNT/var/lib/pacman/sync"
 cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
@@ -553,7 +510,6 @@ set_grub_default GRUB_TIMEOUT_STYLE 'menu'
 set_grub_default GRUB_DISTRIBUTOR '"OliOS"'
 set_grub_default GRUB_GFXMODE 'auto'
 set_grub_default GRUB_GFXPAYLOAD_LINUX 'keep'
-set_grub_default GRUB_THEME '"/usr/share/grub/themes/breeze/theme.txt"'
 set_grub_default GRUB_DISABLE_OS_PROBER 'true'
 set_grub_default GRUB_PRELOAD_MODULES '"part_gpt fat"'
 
