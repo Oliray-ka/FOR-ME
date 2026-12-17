@@ -60,7 +60,10 @@ grep -Fq "extra_kernel_version_strings 'linux-cachyos,linux'" "$INSTALLER" || fa
 if grep -Eq '^"OliOS .* (CachyOS|Arch fallback)|^"OliOS —' "$INSTALLER"; then
     fail "Stale rEFInd menu commands remain after the refind_linux.conf heredoc"
 fi
-grep -Fq 'pacman -Sy --noconfirm' "$INSTALLER" || fail "Target CachyOS package database sync missing"
+grep -Fq 'pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"' "$INSTALLER" || fail "Verified CachyOS public key is not exported before formatting"
+grep -Fq 'cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"' "$INSTALLER" || fail "Synchronized repository databases are not staged in the target"
+grep -Fq 'pacman-key --import /root/olios-cachyos-key.asc' "$INSTALLER" || fail "CachyOS key is not imported from the staged local copy"
+if grep -Fq 'pacman-key --recv-keys F3B607488DB35A47' "$INSTALLER"; then fail "CachyOS keyserver must not be required after formatting"; fi
 if grep -Eq 'plasma-workspace-wallpapers|noto-fonts-cjk' "$INSTALLER"; then
     fail "Unneeded large wallpaper/CJK packages found"
 fi
