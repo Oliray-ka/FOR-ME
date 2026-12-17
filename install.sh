@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.11 — private hardware profile
+# OliOS installer 0.3.12 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.11"
+OLIOS_VERSION="0.3.12"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -26,7 +26,6 @@ MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
-CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-${BASHPID}.asc"
 TARGET_MOUNTED_BY_SCRIPT=0
 CACHE_BIND_MOUNTED=0
 DRY_RUN=0
@@ -54,22 +53,25 @@ cleanup() {
         TARGET_MOUNTED_BY_SCRIPT=0
     fi
     if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then rm -rf -- "$WORK_DIR"; fi
-    rm -f -- "$CACHYOS_KEY_EXPORT"
     return "$status"
 }
 trap cleanup EXIT
 
 on_error() {
     local status=$?
-    printf '\n[OliOS] Installation stopped (exit %s). Log: %s\n' "$status" "$LOG_FILE" >&2
-    printf '[OliOS] The verified root partition and dedicated OliOS EFI may have been modified; games and Windows partitions are not targets.\n' >&2
+    local line="${1:-unknown}"
+    local command="${2:-unknown}"
+    trap - ERR
+    printf '\n[ERROR] Failed at install.sh line %s (exit %s): %s\n' "$line" "$status" "$command" >&2
+    printf '[OliOS] Installation stopped. Full log: %s\n' "$LOG_FILE" >&2
+    printf '[OliOS] Root p2 and dedicated EFI p3 may have been modified; games p1 and Windows disk are not installer targets.\n' >&2
     exit "$status"
 }
-trap on_error ERR
+trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.11 installer
+OliOS 0.3.12 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -167,8 +169,6 @@ pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com \
 CACHYOS_ACTUAL_FINGERPRINT="$(gpg --homedir /etc/pacman.d/gnupg --with-colons --fingerprint "$CACHYOS_KEY" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
 [[ "$CACHYOS_ACTUAL_FINGERPRINT" == "$CACHYOS_FINGERPRINT" ]] || die "CachyOS signing-key fingerprint mismatch; refusing untrusted repository packages."
 pacman-key --lsign-key "$CACHYOS_KEY" || die "Could not locally sign the CachyOS key."
-pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"
-[[ -s "$CACHYOS_KEY_EXPORT" ]] || die "Could not export the verified CachyOS public key."
 # Stock Arch pacman must explicitly accept CachyOS x86_64_v3 packages.
 # Keep x86_64 for ordinary Arch packages and prioritize signed v3 repositories.
 if grep -Eq '^[[:space:]]*Architecture[[:space:]]*=' /etc/pacman.conf; then
@@ -558,7 +558,9 @@ chmod 0644 "$MNT/usr/share/applications/arduino-ide.desktop"
 # Package archives are already on the target through the cache bind mount.
 mkdir -p "$MNT/var/lib/pacman/sync"
 cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
-install -m 0600 "$CACHYOS_KEY_EXPORT" "$MNT/root/olios-cachyos-key.asc"
+# Carry over the already-verified live keyring, including the locally trusted CachyOS key.
+install -d -m 0755 "$MNT/etc/pacman.d/gnupg"
+cp -a /etc/pacman.d/gnupg/. "$MNT/etc/pacman.d/gnupg/"
 install -m 0600 "$PROVIDER_PKG" "$MNT/root/olios-initramfs-provider.pkg.tar.zst"
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
@@ -638,11 +640,6 @@ wifi.backend=iwd
 IWD
 
 # Register the virtual initramfs provider in the target before installing kernels.
-pacman-key --init
-pacman-key --populate archlinux
-pacman-key --add /root/olios-cachyos-key.asc
-pacman-key --lsign-key F3B607488DB35A47
-rm -f /root/olios-cachyos-key.asc
 pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst
 rm -f /root/olios-initramfs-provider.pkg.tar.zst
 pacman -S --needed --noconfirm linux linux-headers linux-cachyos
