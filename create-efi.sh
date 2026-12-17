@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OliOS standalone EFI partition creator 0.1.1
+# OliOS standalone EFI partition creator 0.1.2
 # Run from the official Arch ISO as root. This script only prepares nvme0n1p3.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
@@ -40,9 +40,8 @@ is_mounted "$GAMES_PART" && die "p1 is mounted. Unmount it before continuing."
 
 PART_DUMP="$(sfdisk --dump "$DISK")" || die "Cannot read GPT."
 PART_COUNT="$(grep -Ec "^$DISK"'p[0-9]+[[:space:]]*:' <<<"$PART_DUMP" || true)"
-# Read p2 geometry directly from the kernel; do not parse sfdisk's
-# whitespace-sensitive human-readable output.
-ROOT_START="$(blockdev --getstartsector "$ROOT_PART")" || die "Cannot read p2 start sector."
+# lsblk provides the start sector; blockdev --getsz provides the size in sectors.
+ROOT_START="$(lsblk -dnro START "$ROOT_PART" | tr -d '[:space:]')" || die "Cannot read p2 start sector."
 ROOT_SIZE="$(blockdev --getsz "$ROOT_PART")" || die "Cannot read p2 size."
 [[ "$ROOT_START" =~ ^[0-9]+$ && "$ROOT_SIZE" =~ ^[0-9]+$ ]] || die "Invalid p2 geometry."
 DISK_SECTORS="$(blockdev --getsz "$DISK")"
