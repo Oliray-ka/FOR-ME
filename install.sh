@@ -609,7 +609,8 @@ cat > /etc/hosts <<'HOSTS'
 HOSTS
 
 getent group wheel >/dev/null || groupadd wheel
-useradd --create-home --groups wheel --shell /bin/bash "$USERNAME"
+useradd --create-home --user-group --groups wheel --shell /bin/bash "$USERNAME"
+getent group "$USERNAME" >/dev/null || die "The primary group $USERNAME was not created."
 usermod --password "$PASSWORD_HASH" "$USERNAME"
 passwd --lock root
 install -d -m 0755 /etc/sudoers.d
