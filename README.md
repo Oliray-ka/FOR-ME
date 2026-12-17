@@ -1,4 +1,4 @@
-# OliOS 0.3.7
+# OliOS 0.3.8
 
 OliOS is a private Arch Linux installation profile for one desktop PC. This is **not** a general-purpose installer.
 
@@ -8,10 +8,10 @@ OliOS is a private Arch Linux installation profile for one desktop PC. This is *
 - CPU: Intel Core i5-8400 (x86-64-v3)
 - GPU: AMD Radeon RX 570
 - RAM: 8 GB
-- Root target: `/dev/nvme0n1p2`, expected SSD model `PSEJN512GA87EC0`, ext4, approximately 81 GiB
+- Root target: `/dev/nvme0n1p2`, expected SSD model `PSEJN512GA87EC0`, ext4, approximately 87.5 GiB
 - Expected sibling data partition: large NTFS partition on the same NVMe device
 
-The installer checks the device model, filesystem, partition size, GPT layout, sibling NTFS partition and existing Windows Boot Manager before it formats anything. If the current layout does not match, it stops. It never repartitions the disk and never formats the Windows EFI partition.
+The installer checks the device model, filesystem, partition size, GPT layout, sibling NTFS partition, dedicated OliOS EFI partition and existing Windows Boot Manager before it formats anything. The main installer never repartitions the disk: it formats only the existing ext4 root partition `/dev/nvme0n1p2`. It mounts `/dev/nvme0n1p3` as EFI without formatting it and never writes to the NTFS games partition or Windows SSD.
 
 ## Install
 
@@ -21,7 +21,7 @@ Boot the official Arch Linux ISO in UEFI mode, disable Secure Boot, establish an
 curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 ```
 
-The install is intentionally non-interactive. It formats **only** `/dev/nvme0n1p2` as ext4 and automatically reboots after success. Do not run it on a different computer or after changing the disk layout.
+The install is intentionally non-interactive. It formats **only** `/dev/nvme0n1p2` as ext4, mounts the existing `/dev/nvme0n1p3` EFI partition without formatting, and automatically reboots after success. Do not run it on a different computer or after changing the disk layout.
 
 To perform the complete package, network, CPU and EFI preflight without formatting:
 
@@ -29,13 +29,13 @@ To perform the complete package, network, CPU and EFI preflight without formatti
 curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh --dry-run
 ```
 
-The preflight resolves and downloads the complete target package set (including GRUB, Breeze cursors, the signed CachyOS kernel and developer/peripheral utilities) and the pinned Thorium AppImage before the target partition is erased. The CachyOS key is then imported into the new system before its kernel package is installed.
+The preflight resolves the complete pacman package set and downloads the checksum-pinned Happ, Thorium and Arduino installers before the target partition is erased. Pacman package archives are downloaded by pacstrap after the root partition is formatted; pacstrap seeds the target with the already-verified Arch and CachyOS signing keys from the live environment.
 
 ## Included system
 
 - Arch Linux x86_64 with KDE Plasma 6 on Wayland and KWin.
-- `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Signed CachyOS x86-64-v3 repositories are added for the optimized kernel; Arch remains the primary package source and its `pacman` is not replaced.
-- GRUB with the Breeze theme. GRUB is installed in its own `EFI/OliOS` directory on the existing Windows EFI partition; Windows Boot Manager is also listed in the GRUB menu. The EFI partition is never formatted, and unrelated UEFI entries are preserved.
+- `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Signed CachyOS `x86_64_v3` repositories are placed before Arch `core` and `extra`, while `Architecture = x86_64 x86_64_v3` keeps ordinary Arch packages available. The installer checks the full CachyOS signing-key fingerprint and keeps the stock Arch `pacman`; it does not enable the CachyOS custom-pacman repository.
+- GRUB with the Breeze theme. GRUB is installed in `EFI/OliOS` on the dedicated 512 MiB OliOS EFI partition `/dev/nvme0n1p3`; the Windows EFI partition is only inspected to obtain its UUID and is never formatted or changed. Windows Boot Manager is added as a manual GRUB chainload entry, and unrelated UEFI entries are preserved.
 - Caelestia KDE port, including its wallpaper pack, shell, lock-screen greeter, KWin integration, on-screen keyboard service and Quick Share/Avahi setup, configured automatically at the first Plasma login. The pinned checkout can use the upstream prebuilt only when it matches the actual upstream release/main revision; otherwise it builds from source with at most two jobs. Its CAVA SDK is fetched only with a matching upstream SHA-256. It stays inside the existing Plasma/KWin session and does not install a Hyprland session.
 - Russian-localized Mayonnaise application suite as a native pacman package; its Mayo Task Manager is the default macOS-style process monitor and opens with `Ctrl+Shift+Esc`. `MAYO_LANGUAGE=ru` is set in the user environment.
 - Desktop apps: Telegram Desktop and Discord from Arch Extra; Happ 4.8.17 from the upstream x86_64 Arch package with a pinned SHA-256; Thorium; and Arduino IDE 2.3.11 from the official AppImage with a pinned SHA-256.
