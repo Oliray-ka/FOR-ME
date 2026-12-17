@@ -777,7 +777,7 @@ log "Creating the OliOS UEFI entry from the live environment (outside chroot)."
 GRUB_EFI_FILE="$MNT/efi/EFI/OliOS/grubx64.efi"
 [[ -s "$GRUB_EFI_FILE" ]] || die "GRUB EFI loader is missing at $GRUB_EFI_FILE."
 if ! efibootmgr | grep -Eq '^Boot[0-9A-Fa-f]{4}\\*?[[:space:]]+OliOS([[:space:]]|$)'; then
-    efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --label "OliOS" --loader '\\EFI\\OliOS\\grubx64.efi' \
+    efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --label "OliOS" --loader '\EFI\OliOS\grubx64.efi' \
         || die "Firmware refused to create the OliOS UEFI entry."
 fi
 
