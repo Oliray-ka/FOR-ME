@@ -22,31 +22,31 @@ cleanup() {
     if (( SUCCESS )); then
         rm -rf -- "$WORK"
     else
-        log "Сборка остановилась. Журнал: $LOG"
-        log "Рабочие файлы оставлены для диагностики: $WORK"
+        log "Build stopped. Log: $LOG"
+        log "Build files were kept for diagnosis: $WORK"
     fi
 }
 trap cleanup EXIT
 
-[[ $EUID -eq 0 ]] || die "Запусти скрипт от root (в arch-chroot это обычно уже root)."
-[[ -f /etc/arch-release ]] || die "Этот установщик предназначен для Arch Linux и производных с pacman."
-command -v pacman >/dev/null || die "pacman не найден."
+[[ $EUID -eq 0 ]] || die "Run this script as root (arch-chroot already does this)."
+[[ -f /etc/arch-release ]] || die "This installer requires Arch Linux or an Arch-based distribution with pacman."
+command -v pacman >/dev/null || die "pacman was not found."
 
 if [[ "${OLIOS_MAYONNAISE_AUTO:-0}" != "1" ]]; then
-    [[ -t 0 ]] || die "Нет интерактивного терминала. Для запуска из OliOS install.sh передай OLIOS_MAYONNAISE_AUTO=1."
-    read -r -p "Установить Mayonnaise с русским интерфейсом? [Y/n] " answer
+    [[ -t 0 ]] || die "No interactive terminal. Set OLIOS_MAYONNAISE_AUTO=1 when running from OliOS install.sh."
+    read -r -p "Install the Mayonnaise Russian application suite? [Y/n] " answer
     case "${answer,,}" in
-        n|no|н|нет) log "Установка Mayonnaise пропущена."; exit 0 ;;
+        n|no|н|нет) log "Mayonnaise installation skipped."; exit 0 ;;
     esac
 fi
 
 mkdir -p /var/log
 exec > >(tee -a "$LOG") 2>&1
 
-[[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "MAYONNAISE_JOBS должен быть положительным числом."
+[[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "MAYONNAISE_JOBS must be a positive integer."
 mkdir -p "$WORK"
 
-log "Устанавливаю только необходимые зависимости сборки и запуска"
+log "Installing only the required build and runtime dependencies"
 # Deliberately do not run -Syu here: the main OliOS installer owns system updates.
 # The target Arch package database was populated by pacstrap in the live installer.
 pacman -S --needed --noconfirm \
@@ -54,24 +54,24 @@ pacman -S --needed --noconfirm \
     sdl3 freetype2 ffmpeg glib2 gsettings-desktop-schemas \
     vulkan-headers shaderc fontconfig dbus hicolor-icon-theme xdg-utils
 
-log "Загружаю русификатор из FOR-ME"
+log "Downloading the Russian localization overlay from FOR-ME"
 git clone --depth 1 "$REPO_OVERLAY" "$WORK/FOR-ME"
 OVERLAY="$WORK/FOR-ME/mayonnaise-ru-overlay"
-[[ -f "$OVERLAY/tools/apply-russian.py" ]] || die "В FOR-ME не найден apply-russian.py."
-[[ -f "$OVERLAY/tools/translate-source.py" ]] || die "В FOR-ME не найден translate-source.py."
+[[ -f "$OVERLAY/tools/apply-russian.py" ]] || die "apply-russian.py is missing from FOR-ME."
+[[ -f "$OVERLAY/tools/translate-source.py" ]] || die "translate-source.py is missing from FOR-ME."
 
-log "Загружаю закреплённую версию Mayonnaise"
+log "Downloading the pinned Mayonnaise revision"
 mkdir -p "$WORK/upstream"
 git -C "$WORK/upstream" init
 git -C "$WORK/upstream" remote add origin "$UPSTREAM_REPO"
 git -C "$WORK/upstream" fetch --depth 1 origin "$UPSTREAM_REV"
 git -C "$WORK/upstream" checkout --detach FETCH_HEAD
 
-log "Встраиваю русский перевод в исходники приложений"
+log "Applying Russian translations to the application sources"
 python3 "$OVERLAY/tools/apply-russian.py" "$WORK/upstream"
 python3 "$OVERLAY/tools/translate-source.py" "$WORK/upstream"
 
-log "Готовлю исходный архив"
+log "Preparing the source archive"
 mkdir -p "$WORK/pkg"
 tar -czf "$WORK/pkg/mayonnaise-src.tar.gz" --exclude="upstream/.git" -C "$WORK" upstream
 
@@ -116,8 +116,8 @@ package() {
 }
 PKG
 
-log "Собираю пакет от отдельного непривилегированного пользователя"
-id "$BUILD_USER" >/dev/null 2>&1 && die "Временный пользователь $BUILD_USER уже существует."
+log "Building the package as an unprivileged user"
+id "$BUILD_USER" >/dev/null 2>&1 && die "Temporary build user $BUILD_USER already exists."
 useradd --system --user-group --create-home --home-dir "$WORK/home" --shell /bin/bash "$BUILD_USER"
 BUILD_USER_CREATED=1
 chown -R "$BUILD_USER:$BUILD_USER" "$WORK"
@@ -131,12 +131,12 @@ for candidate in "${packages[@]}"; do
     case "$(basename "$candidate")" in
         *-debug-*) continue ;;
     esac
-    [[ -z "$selected_package" ]] || die "Найдено несколько основных Arch-пакетов Mayonnaise."
+    [[ -z "$selected_package" ]] || die "Multiple main Mayonnaise Arch packages were produced."
     selected_package="$candidate"
 done
-[[ -n "$selected_package" ]] || die "Основной Arch-пакет mayonnaise-russian не создан."
+[[ -n "$selected_package" ]] || die "The mayonnaise-russian Arch package was not created."
 
-log "Устанавливаю пакет через pacman"
+log "Installing the package with pacman"
 install -d /var/cache/olios
 install -m 0644 "$selected_package" "/var/cache/olios/$(basename "$selected_package")"
 pacman -U --needed --noconfirm "/var/cache/olios/$(basename "$selected_package")"
@@ -148,8 +148,8 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
 fi
 
-log "Mayonnaise с русским переводом установлена как pacman-пакет."
-printf 'Приложения: finder, terminal, taskmanager, photos, video_player, systemsettings, calculator, music\n'
-printf 'Пакет сохранён: /var/cache/olios/%s\n' "$(basename "$selected_package")"
-printf 'Журнал: %s\n' "$LOG"
+log "The localized Mayonnaise suite is installed as a pacman package."
+printf 'Applications: finder, terminal, taskmanager, photos, video_player, systemsettings, calculator, music\n'
+printf 'Package saved: /var/cache/olios/%s\n' "$(basename "$selected_package")"
+printf 'Log: %s\n' "$LOG"
 SUCCESS=1
