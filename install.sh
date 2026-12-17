@@ -17,6 +17,7 @@ MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
+CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-$.asc"
 TARGET_MOUNTED_BY_SCRIPT=0
 DRY_RUN=0
 
@@ -37,6 +38,7 @@ cleanup() {
         TARGET_MOUNTED_BY_SCRIPT=0
     fi
     if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then rm -rf -- "$WORK_DIR"; fi
+    rm -f -- "$CACHYOS_KEY_EXPORT"
     return "$status"
 }
 trap cleanup EXIT
@@ -130,6 +132,8 @@ log "Importing the official CachyOS signing key and adding only its v3 kernel re
 pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com \
     || die "Could not retrieve the CachyOS signing key."
 pacman-key --lsign-key "$CACHYOS_KEY" || die "Could not locally sign the CachyOS key."
+pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"
+[[ -s "$CACHYOS_KEY_EXPORT" ]] || die "Could not export the verified CachyOS public key."
 # Keep pacman's architecture autodetection. CachyOS publishes v3 packages
 # in dedicated repositories; its current example configuration uses Architecture = auto.
 if ! grep -q '^\[cachyos-v3\]' /etc/pacman.conf; then
@@ -355,9 +359,11 @@ mount "$ESP" "$ESP_MNT"
 log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
 # Seed the new system package cache from already downloaded and verified files.
-mkdir -p "$MNT/var/cache/pacman/pkg"
+mkdir -p "$MNT/var/cache/pacman/pkg" "$MNT/var/lib/pacman/sync"
 cp -an /var/cache/pacman/pkg/*.pkg.tar.* "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
 cp -an /var/cache/pacman/pkg/*.sig "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
+cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
+install -m 0600 "$CACHYOS_KEY_EXPORT" "$MNT/root/olios-cachyos-key.asc"
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
@@ -432,9 +438,9 @@ IWD
 # Signed CachyOS EEVDF kernel; keep Arch linux as a bootable fallback.
 pacman-key --init
 pacman-key --populate archlinux
-pacman-key --recv-keys F3B607488DB35A47 --keyserver hkps://keyserver.ubuntu.com
+pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
-pacman -Sy --noconfirm
+rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
 
 systemctl enable sddm.service
