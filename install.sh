@@ -349,7 +349,7 @@ printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TAR
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s\n' "$ESP" "$ESP_DISK"
 printf '  Root FS     : ext4\n'
-printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n'
+printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
 printf '  Disk table  : will not be modified\n'
 printf '  Windows EFI : will not be formatted\n'
 
@@ -620,7 +620,7 @@ TARGET_MOUNTED_BY_SCRIPT=0
 sync
 
 ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : rEFInd Glassy\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP"
+printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : rEFInd Glassy\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$THORIUM_VERSION"
 printf '\n[OliOS] Rebooting into OliOS.\n'
 sync
 reboot
