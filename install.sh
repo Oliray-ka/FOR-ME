@@ -477,12 +477,6 @@ cat > "$MNT/boot/refind_linux.conf" <<BOOTCONFIG
 "OliOS" "root=UUID=$ROOT_UUID rw initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img"
 "OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=boot\intel-ucode.img initrd=boot\initramfs-%v-fallback.img"
 BOOTCONFIG
-"OliOS — CachyOS EEVDF" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-cachyos.img"
-"OliOS — CachyOS fallback initramfs" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-cachyos-fallback.img"
-"OliOS — Arch fallback kernel" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux.img"
-"OliOS — Arch fallback initramfs" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-fallback.img"
-BOOTCONFIG
-
 log "Installing rEFInd Glassy to the existing Windows EFI partition."
 REFIND_SOURCE="$MNT/usr/share/refind"
 REFIND_DIR="$ESP_MNT/EFI/refind"
