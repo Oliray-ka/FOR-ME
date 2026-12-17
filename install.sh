@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.10 — private hardware profile
+# OliOS installer 0.3.11 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.10"
+OLIOS_VERSION="0.3.11"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -69,7 +69,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.10 installer
+OliOS 0.3.11 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -640,7 +640,7 @@ IWD
 # Register the virtual initramfs provider in the target before installing kernels.
 pacman-key --init
 pacman-key --populate archlinux
-pacman-key --import /root/olios-cachyos-key.asc
+pacman-key --add /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst
