@@ -55,7 +55,7 @@ grep -Fq 'EXPECTED_MODEL="PSEJN512GA87EC0"' "$CREATOR" || fail "Standalone EFI c
 grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$CREATOR" || fail "Standalone EFI creator does not allocate 512 MiB"
 grep -Fq 'sfdisk --append "$DISK"' "$CREATOR" || fail "Standalone EFI creator does not create p3"
 grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$CREATOR" || fail "Standalone EFI creator does not format p3 as FAT32"
-grep -Fq 'Existing p3 is not an EFI System Partition' "$CREATOR" || fail "Standalone EFI creator does not validate existing p3"
+grep -Fq 'p3 exists but is not an EFI System Partition' "$CREATOR" || fail "Standalone EFI creator does not validate existing p3"
 grep -Fq 'search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID' "$INSTALLER" || fail "Windows chainloader does not point to the original Windows EFI"
 if grep -Fq 'ESP_PROJECTED_FREE_BYTES' "$INSTALLER"; then fail "Obsolete Windows EFI free-space check remains"; fi
 grep -Fq 'rm -rf -- /efi/EFI/OliOS' "$INSTALLER" || fail "Stale OliOS EFI directory is not cleaned before GRUB install"
