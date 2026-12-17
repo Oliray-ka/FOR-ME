@@ -378,18 +378,16 @@ ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
     || die "Arduino IDE download is not an ELF AppImage."
 chmod 0755 "$ARDUINO_IDE_STAGE"
 
-# Current kernel packages depend on the virtual package "initramfs".
-# Arch mkinitcpio 42.x no longer advertises that virtual capability, so
-# create a tiny local metapackage that provides it and depends on mkinitcpio.
-PROVIDER_REPO="$WORK_DIR/olios-local-repo"
+# Current Arch and CachyOS kernels depend on the virtual package "initramfs".
+# Arch mkinitcpio 42.x no longer advertises it, so create a minimal provider.
+# Register it in the live DB for preflight; install it in the target before kernels.
 PROVIDER_ROOT="$WORK_DIR/olios-provider-root"
-PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-2-any.pkg.tar.zst"
-mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
-chmod 0755 "$WORK_DIR" "$PROVIDER_REPO"
+PROVIDER_PKG="$WORK_DIR/olios-initramfs-provider-1.0-3-any.pkg.tar.zst"
+mkdir -p "$PROVIDER_ROOT"
 cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
 pkgname = olios-initramfs-provider
 pkgbase = olios-initramfs-provider
-pkgver = 1.0-2
+pkgver = 1.0-3
 pkgdesc = Local virtual initramfs dependency provider for OliOS kernels
 url = https://github.com/Oliray-ka/FOR-ME
 builddate = $(date +%s)
@@ -401,21 +399,16 @@ provides = initramfs
 PKGINFO
 bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG" \
     || die "Could not build the local initramfs provider package."
-command -v repo-add >/dev/null 2>&1 || die "repo-add is missing from the Arch ISO."
-repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG" \
-    || die "Could not index the local initramfs provider package."
-[[ -s "$PROVIDER_REPO/olios-local.db.tar.gz" ]] || die "repo-add did not create its database archive."
-ln -sfn "olios-local.db.tar.gz" "$PROVIDER_REPO/olios-local.db"
-[[ -r "$PROVIDER_REPO/olios-local.db" ]] || die "The local pacman database link is missing."
-printf "\n[olios-local]\nServer = file://%s\nSigLevel = Optional TrustAll\n" "$PROVIDER_REPO" >> /etc/pacman.conf
-pacman -Sy --noconfirm || die "Could not synchronize the local initramfs provider repository."
-bsdtar -xOf "$PROVIDER_PKG" .PKGINFO | grep -Fxq "provides = initramfs" \
-    || die "The local package does not advertise the required initramfs capability."
+pacman -U --noconfirm "$PROVIDER_PKG" \
+    || die "Could not register the initramfs provider in the live pacman database."
+pacman -Qi olios-initramfs-provider | grep -Eq '^Provides[[:space:]]*:[[:space:]]*initramfs$' \
+    || die "The live pacman database does not show the initramfs provider."
 
 log "Preflighting the exact OliOS package set before formatting."
-CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
+log "Preflighting the exact OliOS package set before formatting."
+KERNEL_PACKAGES=(linux linux-headers linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers mkinitcpio olios-initramfs-provider efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    base base-devel mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     telegram-desktop discord
@@ -440,7 +433,7 @@ PACKAGES=(
     usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
 )
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
-ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
+ALL_PACKAGES=("${PACKAGES[@]}" "${KERNEL_PACKAGES[@]}")
 pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
     || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
 (( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
@@ -558,17 +551,13 @@ chmod 0644 "$MNT/usr/share/applications/arduino-ide.desktop"
 mkdir -p "$MNT/var/lib/pacman/sync"
 cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
 install -m 0600 "$CACHYOS_KEY_EXPORT" "$MNT/root/olios-cachyos-key.asc"
+install -m 0600 "$PROVIDER_PKG" "$MNT/root/olios-initramfs-provider.pkg.tar.zst"
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
 ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 [[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
-awk '
-    /^\[olios-local\]$/ { skip_repo = 1; next }
-    /^\[[^]]+\]$/ { skip_repo = 0 }
-    !skip_repo { print }
-' /etc/pacman.conf > "$MNT/etc/pacman.conf"
-rm -f "$MNT/var/lib/pacman/sync/olios-local.db" "$MNT/var/lib/pacman/sync/olios-local.db.sig"
+cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
 install -m 0600 "$HAPP_STAGE" "$MNT/root/olios-happ.pkg.tar.zst"
 
@@ -639,15 +628,15 @@ cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'IWD'
 wifi.backend=iwd
 IWD
 
-# Signed CachyOS EEVDF kernel; keep Arch linux as a bootable fallback.
+# Register the virtual initramfs provider in the target before installing kernels.
 pacman-key --init
 pacman-key --populate archlinux
 pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
-pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
-# CachyOS mkinitcpio is selected from [cachyos]; that build provides the
-# initramfs virtual dependency required by current Arch and CachyOS kernels.
+pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst
+rm -f /root/olios-initramfs-provider.pkg.tar.zst
+pacman -S --needed --noconfirm linux linux-headers linux-cachyos linux-cachyos-headers
 mkinitcpio -P
 [[ -s /boot/vmlinuz-linux && -s /boot/initramfs-linux.img ]] || { echo "The Arch fallback kernel or initramfs is missing." >&2; exit 1; }
 [[ -s /boot/vmlinuz-linux-cachyos && -s /boot/initramfs-linux-cachyos.img ]] || { echo "The CachyOS kernel or initramfs is missing." >&2; exit 1; }
