@@ -73,7 +73,7 @@ OliOS 0.3.8 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
-The system root is /dev/nvme0n1p2. Do not run create-efi.sh again.
+The system root is /dev/nvme0n1p2. The main installer does not create or resize partitions.
 Run the installer:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
   bash /tmp/olios-install.sh
@@ -161,7 +161,7 @@ log "Checking x86-64-v3 CPU support for the CachyOS EEVDF kernel."
 /lib/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported, searched)' \
     || die "The CPU does not advertise x86-64-v3; refusing to install a v3-only kernel."
 
-log "Importing the official CachyOS signing key and adding only its v3 kernel repository."
+log "Importing the official CachyOS signing key and adding its signed x86-64-v3 repositories."
 pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com \
     || die "Could not retrieve the CachyOS signing key."
 CACHYOS_ACTUAL_FINGERPRINT="$(gpg --homedir /etc/pacman.d/gnupg --with-colons --fingerprint "$CACHYOS_KEY" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
@@ -322,7 +322,7 @@ ESP_DISK="/dev/$ESP_DISK_NAME"
 WINDOWS_ESP="$ESP"
 WINDOWS_ESP_UUID="$(blkid -s UUID -o value "$WINDOWS_ESP")"
 [[ -n "$WINDOWS_ESP_UUID" ]] || die "Could not read the Windows EFI UUID."
-# The EFI partition must be created separately with create-efi.sh.
+# Use the dedicated existing OliOS EFI partition; never format or resize it here.
 ESP="${DISK}p3"
 [[ -b "$ESP" ]] || die "Dedicated EFI $ESP is missing. Run create-efi.sh first."
 ESP_TYPE="$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
@@ -333,7 +333,10 @@ ESP_FS="$(lsblk -dnro FSTYPE "$ESP" | tr -d '[:space:]' | tr '[:upper:]' '[:lowe
 [[ "$ESP_FS" == "vfat" ]] || die "p3 is not FAT32. Run create-efi.sh first."
 ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 [[ -n "$ESP_UUID" ]] || die "Could not read the dedicated OliOS EFI UUID."
-ok "Dedicated OliOS EFI verified: $ESP (512 MiB)."
+[[ "$(readlink -f "$WINDOWS_ESP")" != "$(readlink -f "$ESP")" ]] \
+    || die "The dedicated OliOS EFI is also the Windows EFI partition; refusing to write to it."
+partition_is_mounted "$ESP" && die "Dedicated OliOS EFI $ESP is already mounted; unmount it before running OliOS."
+ok "Dedicated OliOS EFI verified: $ESP (512 MiB, existing and not mounted)."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 WORK_FREE_BYTES="$(df -B1 --output=avail "$WORK_DIR" | tail -n1 | tr -d '[:space:]')"
@@ -429,10 +432,10 @@ log "Hardware profile verified."
 printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
-printf '  New OliOS EFI: %s (512 MiB, created and verified)\n' "${DISK}p3"
+printf '  OliOS EFI   : %s (512 MiB, existing and verified)\n' "$ESP"
 printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
 printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
-printf '  Disk table  : p2 is reduced only if free space after it is insufficient; p3 becomes OliOS EFI\n'
+printf '  Disk table  : existing p2 and p3; main installer makes no partition-table changes\n'
 printf '  Windows EFI : will not be formatted\n'
 
 if (( DRY_RUN )); then
@@ -787,7 +790,7 @@ TARGET_MOUNTED_BY_SCRIPT=0
 sync
 
 ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (new dedicated OliOS EFI, 512 MiB)\nWindows EFI: %s (untouched)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$WINDOWS_ESP" "$THORIUM_VERSION"
+printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing dedicated OliOS EFI, 512 MiB)\nWindows EFI: %s (untouched)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$WINDOWS_ESP" "$THORIUM_VERSION"
 printf '\n[OliOS] Rebooting into OliOS.\n'
 sync
 reboot
