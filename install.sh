@@ -395,7 +395,7 @@ printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
 printf '  New OliOS EFI: %s (512 MiB, to be created)\n' "${DISK}p3"
 printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
 printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
-printf '  Disk table  : will not be modified\n'
+printf '  Disk table  : p2 will be reduced by 513 MiB; p3 will become OliOS EFI\n'
 printf '  Windows EFI : will not be formatted\n'
 
 if (( DRY_RUN )); then
@@ -482,12 +482,12 @@ SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
 ESP_UUID="$(blkid -s UUID -o value "$ESP")"
-[[ -n "$ESP_UUID" ]] || die "Could not read the Windows EFI UUID."
+[[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
 install -m 0600 "$HAPP_STAGE" "$MNT/root/olios-happ.pkg.tar.zst"
 
-log "Generating fstab; the shared EFI partition is mounted at /efi and remains untouched."
+log "Generating fstab; the dedicated OliOS EFI partition is mounted at /efi."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
 grep -q '[[:space:]]/efi[[:space:]]' "$MNT/etc/fstab" || die "The EFI partition did not appear in fstab."
 sed -i -E '/[[:space:]]\/efi[[:space:]]/ { s/(^|,)fmask=[^,]+/\1fmask=0077/; s/(^|,)dmask=[^,]+/\1dmask=0077/; }' "$MNT/etc/fstab"
