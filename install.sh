@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.1"
+OLIOS_VERSION="0.3.2"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -63,7 +63,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.1 installer
+OliOS 0.3.2 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
@@ -287,13 +287,22 @@ read -r TARGET_START TARGET_SECTORS < <(jq -r --arg node "$TARGET" '.partitionta
 [[ "$TARGET_START" =~ ^[0-9]+$ && "$TARGET_SECTORS" =~ ^[0-9]+$ ]] || die "Cannot read the OliOS partition geometry."
 SECTOR_SIZE="$(blockdev --getss "$DISK")"
 [[ "$SECTOR_SIZE" == "512" ]] || die "Unexpected logical sector size; refusing automatic repartition."
-RESERVE_SECTORS=$((513 * 1024 * 1024 / SECTOR_SIZE))
 ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))
 ALIGN_SECTORS=$((1024 * 1024 / SECTOR_SIZE))
-NEW_TARGET_SECTORS=$((TARGET_SECTORS - RESERVE_SECTORS))
-NEW_ESP_START=$((TARGET_START + NEW_TARGET_SECTORS + ALIGN_SECTORS))
 DISK_SECTORS="$(blockdev --getsz "$DISK")"
-(( NEW_TARGET_SECTORS > 0 && NEW_ESP_START + ESP_SECTORS <= DISK_SECTORS - 34 )) || die "There is not enough space at the end of the OliOS partition for a 512 MiB EFI."
+CURRENT_TARGET_END=$((TARGET_START + TARGET_SECTORS))
+NEW_ESP_START=$(((CURRENT_TARGET_END + ALIGN_SECTORS - 1) / ALIGN_SECTORS * ALIGN_SECTORS))
+NEW_TARGET_SECTORS="$TARGET_SECTORS"
+RESIZE_TARGET=0
+# Recover safely if an earlier run shortened p2 but failed before creating p3:
+# first reuse any existing contiguous free space after p2 instead of shrinking it again.
+if (( NEW_ESP_START + ESP_SECTORS > DISK_SECTORS - 34 )); then
+    RESERVE_SECTORS=$((513 * 1024 * 1024 / SECTOR_SIZE))
+    NEW_TARGET_SECTORS=$((TARGET_SECTORS - RESERVE_SECTORS))
+    NEW_ESP_START=$(((TARGET_START + NEW_TARGET_SECTORS + ALIGN_SECTORS - 1) / ALIGN_SECTORS * ALIGN_SECTORS))
+    RESIZE_TARGET=1
+fi
+(( NEW_TARGET_SECTORS > 0 && NEW_ESP_START + ESP_SECTORS <= DISK_SECTORS - 34 )) || die "There is not enough contiguous space for a 512 MiB OliOS EFI."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 log "Downloading and verifying Happ and Arduino IDE before formatting."
@@ -399,7 +408,7 @@ printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
 printf '  New OliOS EFI: %s (512 MiB, to be created)\n' "${DISK}p3"
 printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
 printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
-printf '  Disk table  : p2 will be reduced by 513 MiB; p3 will become OliOS EFI\n'
+printf '  Disk table  : p2 is reduced only if free space after it is insufficient; p3 becomes OliOS EFI\n'
 printf '  Windows EFI : will not be formatted\n'
 
 if (( DRY_RUN )); then
@@ -413,8 +422,12 @@ TIMEZONE="$EXPECTED_TIMEZONE"
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 
 log "Creating a dedicated 512 MiB OliOS EFI partition; only the old OliOS root partition is resized."
-printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --no-act --partno "$TARGET_PARTNUM" "$DISK"
-printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --partno "$TARGET_PARTNUM" "$DISK"
+if (( RESIZE_TARGET )); then
+    printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --no-act --partno "$TARGET_PARTNUM" "$DISK"
+    printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --partno "$TARGET_PARTNUM" "$DISK"
+else
+    log "Using the already-free space after p2; no additional shrink is needed."
+fi
 sfdisk --append "$DISK" <<EOF
 start=$NEW_ESP_START, size=$ESP_SECTORS, type=$ESP_GUID, name="OliOS EFI"
 EOF
