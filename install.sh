@@ -276,7 +276,7 @@ PACKAGES=(
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
     mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
     xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
-    ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd ttf-rubik-vf
+    ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd
     cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
     kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem kpipewire krunner baloo networkmanager-qt
     pulseaudio-qt libpipewire aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse libsecret ksshaskpass
