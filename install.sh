@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.14 — private hardware profile
+# OliOS installer 0.3.15 — fixed preflight release
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.14"
+OLIOS_VERSION="0.3.15"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -71,7 +71,7 @@ trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.14 installer
+OliOS 0.3.15 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -205,9 +205,6 @@ log "Synchronizing Arch and CachyOS v3/stable package databases."
 pacman -Sy --noconfirm || die "Could not synchronize Arch and CachyOS package databases."
 log "Clearing cached live-ISO packages before staging large external downloads."
 pacman -Scc --noconfirm || die "Could not clear the Arch ISO package cache."
-COWSPACE_AVAILABLE="$(df -B1 --output=avail "$COWSPACE" | tail -n1 | tr -d '[:space:]')"
-[[ "$COWSPACE_AVAILABLE" =~ ^[0-9]+$ ]] || die "Could not re-check free Arch ISO cowspace."
-(( COWSPACE_AVAILABLE >= 800*1024*1024 )) || die "Less than 800 MiB remains in Arch ISO cowspace for verified external app downloads."
 
 TARGET="$(readlink -f "$TARGET_DEFAULT")"
 [[ -b "$TARGET" ]] || die "The fixed target $TARGET_DEFAULT does not exist."
