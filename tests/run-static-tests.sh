@@ -56,6 +56,9 @@ pass "Fixed hardware profile and safe Arch/CachyOS installation order"
 
 grep -Fq 'initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img' "$INSTALLER" || fail "rEFInd version-specific initramfs missing"
 grep -Fq 'extra_kernel_version_strings' "$INSTALLER" || fail "rEFInd kernel suffix mapping missing"
+if grep -Eq '^"OliOS .* (CachyOS|Arch fallback)|^"OliOS —' "$INSTALLER"; then
+    fail "Stale rEFInd menu commands remain after the refind_linux.conf heredoc"
+fi
 grep -Fq 'pacman -Sy --noconfirm' "$INSTALLER" || fail "Target CachyOS package database sync missing"
 if grep -Eq 'plasma-workspace-wallpapers|noto-fonts-cjk' "$INSTALLER"; then
     fail "Unneeded large wallpaper/CJK packages found"
