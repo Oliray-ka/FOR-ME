@@ -311,6 +311,8 @@ ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
     || die "Arduino IDE SHA-256 mismatch. No partition has been formatted."
 [[ "$(od -An -t x1 -N4 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] \
     || die "Arduino IDE download is not an ELF AppImage."
+[[ "$(od -An -t x1 -j18 -N2 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "3e00" ]] \
+    || die "Arduino IDE AppImage is not an x86_64 ELF binary."
 chmod 0755 "$ARDUINO_IDE_STAGE"
 
 log "Preflighting the exact OliOS package set before formatting."
