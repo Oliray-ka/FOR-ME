@@ -36,8 +36,8 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.14 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
-grep -Fq '# OliOS installer 0.3.14' "$ROOT/install.sh" || fail "Installer header version is stale"
+grep -q 'OliOS 0.3.15 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -Fq '# OliOS installer 0.3.15' "$ROOT/install.sh" || fail "Installer header version is stale"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -45,6 +45,7 @@ grep -Fq 'Oli, Hi!' "$INSTALLER" || fail "Startup greeting is missing"
 if grep -Fq 'pacman -Syu' "$INSTALLER"; then fail "Live ISO must not be fully upgraded in RAM"; fi
 grep -Fq 'pacman -Sy --needed --noconfirm archlinux-keyring' "$INSTALLER" || fail "Preflight must install only missing tools without a full live-ISO upgrade"
 if grep -Fq 'mount -o remount,size=' "$INSTALLER"; then fail "Installer must not depend on enlarging RAM cowspace"; fi
+if grep -Fq '$COWSPACE' "$INSTALLER"; then fail "Installer references an undefined legacy COWSPACE variable"; fi
 grep -Fq 'EFI mount verification failed' "$INSTALLER" || fail "Dedicated EFI mount source is not verified"
 grep -Fq 'MOUNTED_ROOT_SOURCE="$(findmnt -rn -T "$MNT" -o SOURCE | head -n1)"' "$INSTALLER" || fail "Root mount source is not verified"
 ROOT_MOUNT_LINE="$(grep -nF 'mount "$TARGET" "$MNT"' "$INSTALLER" | cut -d: -f1)"
