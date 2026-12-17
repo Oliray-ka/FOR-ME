@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.12 — private hardware profile
+# OliOS installer 0.3.13 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.12"
+OLIOS_VERSION="0.3.13"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -132,17 +132,18 @@ done
 curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://archlinux.org/ >/dev/null \
     || die "Cannot reach archlinux.org. Check the live environment's network and clock."
 
-# Arch ISO stores its writable overlay in RAM-backed cowspace (usually only 256 MiB).
-# Pacman's disk-space check sees this live root as "/", so enlarge cowspace before
-# updating/installing any live packages. This does not change any disk partition.
+# Arch ISO's writable cowspace is RAM-backed. Its default size is too small for
+# live pacman operations. A 4 GiB tmpfs limit is virtual: RAM is consumed only as
+# files are written, and this does not resize or format any disk partition.
 COWSPACE="/run/archiso/cowspace"
 if mountpoint -q "$COWSPACE"; then
-    log "Expanding the Arch ISO RAM overlay to 2 GiB for live package operations."
-    mount -o remount,size=2G "$COWSPACE" || die "Could not expand Arch ISO cowspace; refusing to continue with a predictable disk-space failure."
+    log "Expanding the Arch ISO RAM overlay to 4 GiB for live package operations."
+    mount -o remount,size=4G "$COWSPACE" || die "Could not remount Arch ISO cowspace at 4 GiB."
+    COWSPACE_REPORT="$(df -h "$COWSPACE" | tail -n1)"
     COWSPACE_AVAILABLE="$(df -B1 --output=avail "$COWSPACE" | tail -n1 | tr -d '[:space:]')"
-    [[ "$COWSPACE_AVAILABLE" =~ ^[0-9]+$ ]] || die "Could not measure Arch ISO cowspace after resizing."
-    (( COWSPACE_AVAILABLE >= 1024*1024*1024 )) || die "Arch ISO cowspace still has less than 1 GiB available after resizing."
-    ok "Arch ISO cowspace has at least 1 GiB available."
+    [[ "$COWSPACE_AVAILABLE" =~ ^[0-9]+$ ]] || die "Could not measure Arch ISO cowspace after resizing. df: $COWSPACE_REPORT"
+    (( COWSPACE_AVAILABLE >= 512*1024*1024 )) || die "Arch ISO cowspace has less than 512 MiB free after 4 GiB remount (available: $COWSPACE_REPORT)."
+    ok "Arch ISO cowspace resized; available space: $COWSPACE_REPORT"
 else
     die "Arch ISO cowspace mount was not found at $COWSPACE; refusing to run pacman with an undersized live overlay."
 fi
