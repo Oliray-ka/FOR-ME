@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.17 — tolerate UEFI device-path suffix
+# OliOS installer 0.3.18 — tolerate UEFI device-path suffix
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.17"
+OLIOS_VERSION="0.3.18"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -71,7 +71,7 @@ trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.17 installer
+OliOS 0.3.18 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
