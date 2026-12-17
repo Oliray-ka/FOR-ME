@@ -114,10 +114,10 @@ if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${CACHY_PACKAGE
 fi
 (( $(wc -l < "$TEMP_DIR/package-plan.txt") > 0 )) || die "pacman returned an empty package plan."
 
-MKINITCPIO_INFO="$(pacman -Si mkinitcpio)"
+MKINITCPIO_INFO="$(pacman -Si cachyos/mkinitcpio)"
 MKINITCPIO_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
 MKINITCPIO_PROVIDES="$(awk -F: '$1 ~ /^Provides[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
-[[ "$MKINITCPIO_REPOSITORY" == "cachyos" ]] || die "mkinitcpio did not resolve from the CachyOS stable repository (got: $MKINITCPIO_REPOSITORY)."
+[[ "$MKINITCPIO_REPOSITORY" == "cachyos" ]] || die "Explicit cachyos/mkinitcpio query failed (repository: $MKINITCPIO_REPOSITORY)."
 [[ "$MKINITCPIO_PROVIDES" == "initramfs" ]] || die "Selected mkinitcpio package does not provide initramfs (got: $MKINITCPIO_PROVIDES)."
 KERNEL_INFO="$(pacman -Si linux-cachyos)"
 KERNEL_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
