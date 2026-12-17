@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.2.2 — private hardware profile
+# OliOS installer 0.3.0 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.2.2"
+OLIOS_VERSION="0.3.0"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -61,7 +61,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.2.2 installer
+OliOS 0.3.0 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
@@ -72,8 +72,8 @@ Options:
   --help      Show this help.
 
 This private profile targets /dev/nvme0n1p2 on PSEJN512GA87EC0.
-It stops instead of guessing if the disk layout differs. The Windows EFI partition
-is mounted but never formatted. Existing UEFI entries are preserved.
+It creates a dedicated 512 MiB EFI partition by shrinking only the disposable OliOS root partition.
+The NTFS games partition and Windows EFI partition are never formatted. Existing Windows boot files are preserved.
 HELP
 }
 
@@ -266,22 +266,30 @@ ESP_DISK="/dev/$ESP_DISK_NAME"
 [[ "$(lsblk -dnro PTTYPE "$ESP_DISK" | tr -d '[:space:]')" == "gpt" ]] || die "The Windows EFI disk is not GPT."
 [[ "$(lsblk -dnro RM "$ESP_DISK" | tr -d '[:space:]')" == "0" ]] || die "The Windows EFI disk is removable."
 
-ESP_CHECK_DIR="$(mktemp -d /run/olios-esp-space.XXXXXX)"
-mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR" || { rmdir "$ESP_CHECK_DIR"; die "Cannot read the Windows EFI partition."; }
-ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"
-ESP_OLIOS_RECLAIM_BYTES=0
-for old_path in "$ESP_CHECK_DIR/EFI/OliOS" "$ESP_CHECK_DIR"/EFI/OliOS-backup-*; do
-    [[ -d "$old_path" && ! -L "$old_path" ]] || continue
-    old_bytes="$(du -sb -- "$old_path" | awk '{print $1}')"
-    [[ "$old_bytes" =~ ^[0-9]+$ ]] || { umount "$ESP_CHECK_DIR"; rmdir "$ESP_CHECK_DIR"; die "Cannot measure stale OliOS EFI files."; }
-    ESP_OLIOS_RECLAIM_BYTES=$((ESP_OLIOS_RECLAIM_BYTES + old_bytes))
-done
-umount "$ESP_CHECK_DIR"
-rmdir "$ESP_CHECK_DIR"
-[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Cannot calculate free EFI space."
-ESP_PROJECTED_FREE_BYTES=$((ESP_FREE_BYTES + ESP_OLIOS_RECLAIM_BYTES))
-(( ESP_PROJECTED_FREE_BYTES >= 72*1024*1024 )) \
-    || die "Windows EFI has less than 72 MiB available even after stale OliOS EFI files are removed. No partition has been formatted."
+WINDOWS_ESP="$ESP"
+WINDOWS_ESP_UUID="$(blkid -s UUID -o value "$WINDOWS_ESP")"
+[[ -n "$WINDOWS_ESP_UUID" ]] || die "Could not read the Windows EFI UUID."
+# The old OliOS root is disposable. Reserve 513 MiB at its end:
+# 1 MiB alignment gap + a dedicated 512 MiB FAT32 EFI partition.
+TARGET_PARTNUM="$(lsblk -dnro PARTN "$TARGET" | tr -d '[:space:]')"
+[[ "$TARGET_PARTNUM" == "2" ]] || die "Expected OliOS to be partition 2 on the target NVMe."
+PART_TABLE="$(sfdisk --json "$DISK")" || die "Cannot read the target GPT partition table."
+PART_COUNT="$(jq '[.partitiontable.partitions[]] | length' <<<"$PART_TABLE")"
+[[ "$PART_COUNT" == "2" ]] || die "Expected exactly two existing partitions on the OliOS NVMe; refusing to repartition."
+P1_NODE="$(jq -r '.partitiontable.partitions[] | select(.node | endswith("p1")) | .node' <<<"$PART_TABLE")"
+P1_FS="$(lsblk -dnro FSTYPE "$P1_NODE" | tr -d '[:space:]')"
+[[ "${P1_FS,,}" == "ntfs" ]] || die "The first NVMe partition is not the expected NTFS games partition."
+read -r TARGET_START TARGET_SECTORS < <(jq -r --arg node "$TARGET" '.partitiontable.partitions[] | select(.node == $node) | "\(.start) \(.size)"' <<<"$PART_TABLE")
+[[ "$TARGET_START" =~ ^[0-9]+$ && "$TARGET_SECTORS" =~ ^[0-9]+$ ]] || die "Cannot read the OliOS partition geometry."
+SECTOR_SIZE="$(blockdev --getss "$DISK")"
+[[ "$SECTOR_SIZE" == "512" ]] || die "Unexpected logical sector size; refusing automatic repartition."
+RESERVE_SECTORS=$((513 * 1024 * 1024 / SECTOR_SIZE))
+ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))
+ALIGN_SECTORS=$((1024 * 1024 / SECTOR_SIZE))
+NEW_TARGET_SECTORS=$((TARGET_SECTORS - RESERVE_SECTORS))
+NEW_ESP_START=$((TARGET_START + NEW_TARGET_SECTORS + ALIGN_SECTORS))
+DISK_SECTORS="$(blockdev --getsz "$DISK")"
+(( NEW_TARGET_SECTORS > 0 && NEW_ESP_START + ESP_SECTORS <= DISK_SECTORS - 34 )) || die "There is not enough space at the end of the OliOS partition for a 512 MiB EFI."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 log "Downloading and verifying Happ and Arduino IDE before formatting."
@@ -383,7 +391,8 @@ chmod 700 "$COMPONENT_SCRIPT"
 log "Hardware profile verified."
 printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
-printf '  Windows EFI : %s on %s\n' "$ESP" "$ESP_DISK"
+printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
+printf '  New OliOS EFI: %s (512 MiB, to be created)\n' "${DISK}p3"
 printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
 printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
 printf '  Disk table  : will not be modified\n'
@@ -399,6 +408,19 @@ TIMEZONE="$EXPECTED_TIMEZONE"
 [[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Timezone $TIMEZONE was not found."
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 
+log "Creating a dedicated 512 MiB OliOS EFI partition; only the old OliOS root partition is resized."
+sfdisk --part-size "$DISK" "$TARGET_PARTNUM" "$NEW_TARGET_SECTORS"
+sfdisk --append "$DISK" <<EOF
+start=$NEW_ESP_START, size=$ESP_SECTORS, type=$ESP_GUID, name="OliOS EFI"
+EOF
+partx -u "$DISK"
+udevadm settle
+ESP="${DISK}p3"
+[[ -b "$ESP" ]] || die "The new EFI partition node $ESP did not appear."
+[[ "$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || die "The new partition is not marked as an EFI System Partition."
+mkfs.fat -F32 -n OLIOS "$ESP"
+ESP_UUID="$(blkid -s UUID -o value "$ESP")"
+[[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
 log "Formatting only $TARGET as ext4."
 wipefs --all --force "$TARGET"
 mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
@@ -477,13 +499,14 @@ INITIAL_PASSWORD_HASH="$(printf '%s' "$INITIAL_PASSWORD" | openssl passwd -6 -st
 [[ "$INITIAL_PASSWORD_HASH" == '$6$'* ]] || die "Could not generate the initial password hash."
 
 log "Configuring locale, accounts, Wayland session and essential services."
-arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" "$INITIAL_PASSWORD_HASH" "$SESSION_ID" "$ESP_UUID" <<'CHROOT'
+arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" "$INITIAL_PASSWORD_HASH" "$SESSION_ID" "$ESP_UUID" "$WINDOWS_ESP_UUID" <<'CHROOT'
 set -Eeuo pipefail
 USERNAME="$1"
 TIMEZONE="$2"
 PASSWORD_HASH="$3"
 SESSION_ID="$4"
 ESP_UUID="$5"
+WINDOWS_ESP_UUID="$6"
 
 ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 hwclock --systohc
@@ -589,7 +612,7 @@ cat >> /etc/grub.d/40_custom <<EOF
 menuentry 'Windows Boot Manager' --class windows --class os {
     insmod part_gpt
     insmod fat
-    search --no-floppy --fs-uuid --set=root $ESP_UUID
+    search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID
     chainloader /EFI/Microsoft/Boot/bootmgfw.efi
 }
 EOF
@@ -702,7 +725,7 @@ TARGET_MOUNTED_BY_SCRIPT=0
 sync
 
 ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$THORIUM_VERSION"
+printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (new dedicated OliOS EFI, 512 MiB)\nWindows EFI: %s (untouched)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$WINDOWS_ESP" "$THORIUM_VERSION"
 printf '\n[OliOS] Rebooting into OliOS.\n'
 sync
 reboot
