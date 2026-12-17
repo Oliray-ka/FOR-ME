@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.9"
+OLIOS_VERSION="0.3.10"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -69,7 +69,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.9 installer
+OliOS 0.3.10 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -226,8 +226,8 @@ TARGET="$(readlink -f "$TARGET_DEFAULT")"
 [[ "$(lsblk -dnro TYPE "$TARGET" | tr -d '[:space:]')" == "part" ]] || die "$TARGET is not a partition."
 TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
 [[ "${TARGET_FS,,}" == "ext4" ]] || die "Expected existing ext4 filesystem on $TARGET; found '${TARGET_FS:-none}'."
-TARGET_UUID="$(blkid -s UUID -o value "$TARGET")"
-[[ -n "$TARGET_UUID" ]] || die "Could not read the target root filesystem UUID."
+TARGET_EXISTING_UUID="$(blkid -s UUID -o value "$TARGET")"
+[[ -n "$TARGET_EXISTING_UUID" ]] || die "Could not read the existing target root filesystem UUID."
 TARGET_BYTES="$(lsblk -dnro SIZE -b "$TARGET" | tr -d '[:space:]')"
 [[ "$TARGET_BYTES" =~ ^[0-9]+$ ]] || die "Cannot read the target size."
 (( TARGET_BYTES >= 75*1024*1024*1024 && TARGET_BYTES <= 100*1024*1024*1024 )) \
@@ -481,6 +481,9 @@ TIMEZONE="$EXPECTED_TIMEZONE"
 log "Formatting only $TARGET as ext4."
 wipefs --all --force "$TARGET"
 mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
+TARGET_UUID="$(blkid -s UUID -o value "$TARGET")"
+[[ -n "$TARGET_UUID" ]] || die "Could not read the new root filesystem UUID after formatting."
+ok "New root filesystem UUID captured after formatting."
 # Mount root before creating its EFI mountpoint: mounting /mnt hides
 # any /mnt/efi directory created in the live environment.
 mkdir -p "$MNT"
