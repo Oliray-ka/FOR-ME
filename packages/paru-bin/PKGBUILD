@@ -1,0 +1,29 @@
+# Reviewed from the Arch AUR paru-bin recipe; pinned release and x86_64 checksum.
+# This package installs the helper itself only. OliOS never auto-installs other AUR packages.
+pkgname=paru-bin
+pkgver=2.2.1
+pkgrel=1
+pkgdesc='Feature packed AUR helper (official upstream binary release)'
+url='https://github.com/Morganamilo/paru'
+arch=('x86_64')
+license=('GPL-3.0-or-later')
+depends=('git>=2.40' 'pacman>=7.1' 'libalpm.so' 'libssl.so' 'libcrypto.so')
+optdepends=('bat: colored PKGBUILD printing' 'devtools: build in a clean chroot')
+backup=('etc/paru.conf')
+conflicts=('paru')
+provides=('paru')
+source_x86_64=("https://github.com/Morganamilo/paru/releases/download/v${pkgver}/paru-v${pkgver}-x86_64.tar.zst")
+sha256sums_x86_64=('dca66fdd2b7c8e0ceff1133dbf5ba552cfa486af88f807170dd9b6ca0909d745')
+
+package() {
+    cd "$srcdir"
+    install -Dm755 paru "$pkgdir/usr/bin/paru"
+    install -Dm644 paru.conf "$pkgdir/etc/paru.conf"
+    install -Dm644 man/paru.8 "$pkgdir/usr/share/man/man8/paru.8"
+    install -Dm644 man/paru.conf.5 "$pkgdir/usr/share/man/man5/paru.conf.5"
+    install -Dm644 completions/bash "$pkgdir/usr/share/bash-completion/completions/paru.bash"
+    install -Dm644 completions/fish "$pkgdir/usr/share/fish/vendor_completions.d/paru.fish"
+    install -Dm644 completions/zsh "$pkgdir/usr/share/zsh/site-functions/_paru"
+    install -d "$pkgdir/usr/share/"
+    cp -r locale "$pkgdir/usr/share/"
+}
