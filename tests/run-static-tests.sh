@@ -93,6 +93,7 @@ FORMAT_LINE="$(grep -nF 'Formatting only $TARGET as ext4.' "$INSTALLER" | cut -d
 grep -Fq 'WORK_FREE_BYTES >= 800*1024*1024' "$INSTALLER" || fail "External download storage is not preflighted"
 grep -Fq 'mkinitcpio -P' "$INSTALLER" || fail "mkinitcpio initramfs generation is not explicitly verified"
 grep -Fq 'provides = initramfs' "$INSTALLER" || fail "Local initramfs provider metadata is missing"
+if grep -Fq 'depend = mkinitcpio' "$INSTALLER"; then fail "Local initramfs provider must not introduce a redundant mkinitcpio dependency"; fi
 grep -Fq 'repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG"' "$INSTALLER" || fail "Local initramfs provider repository is not indexed"
 grep -Fq 'ln -sfn "olios-local.db.tar.gz" "$PROVIDER_REPO/olios-local.db"' "$INSTALLER" || fail "Pacman local repository database symlink is missing"
 grep -Fq 'chmod 0755 "$WORK_DIR" "$PROVIDER_REPO"' "$INSTALLER" || fail "Local pacman repository is not readable by the sandbox user"
