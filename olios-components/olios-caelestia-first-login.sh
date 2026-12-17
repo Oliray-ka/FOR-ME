@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Runs once inside the user's Plasma 6 Wayland session. No AUR helper is used.
+set -Eeuo pipefail
+export LANG=C LC_ALL=C
+
+CAELESTIA_COMMIT="f2c96d603adc5edd20a993570bbae74d614b5655"
+BUNDLE_DIR="$HOME/.local/share/olios/caelestia-kde"
+STATE_DIR="$HOME/.local/state/olios"
+LOG_FILE="$STATE_DIR/caelestia-first-login.log"
+DONE_FILE="$STATE_DIR/caelestia-first-login.done"
+AUTOSTART_FILE="$HOME/.config/autostart/olios-caelestia-first-login.desktop"
+mkdir -p "$STATE_DIR"
+[[ -e "$DONE_FILE" ]] && exit 0
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+log() { printf '\n[OliOS/Caelestia] %s\n' "$*"; }
+notify() { command -v notify-send >/dev/null 2>&1 && notify-send "OliOS \u00b7 Caelestia" "$1" || true; }
+on_error() {
+    local status=$?
+    printf '\n[OliOS/Caelestia] Setup failed (exit %s). Log: %s\n' "$status" "$LOG_FILE" >&2
+    notify "Setup failed. The log is at ~/.local/state/olios/caelestia-first-login.log. It will retry at the next login."
+    exit "$status"
+}
+trap on_error ERR
+
+[[ "${XDG_SESSION_TYPE:-}" == "wayland" ]] || { log "Waiting for a Plasma Wayland session; got '${XDG_SESSION_TYPE:-unset}'."; exit 1; }
+command -v kwriteconfig6 >/dev/null 2>&1 || { log "KDE session tools are not ready yet."; exit 1; }
+command -v git >/dev/null 2>&1 || { log "git is missing."; exit 1; }
+
+log "Waiting briefly for Plasma services to finish starting."
+sleep 10
+
+log "Fetching the pinned Caelestia KDE port and its declared submodules."
+mkdir -p "$(dirname "$BUNDLE_DIR")"
+if [[ ! -d "$BUNDLE_DIR/.git" ]]; then
+    git clone --filter=blob:none https://github.com/caelestia-kde/caelestia.git "$BUNDLE_DIR"
+fi
+git -C "$BUNDLE_DIR" fetch --depth 1 origin "$CAELESTIA_COMMIT"
+git -C "$BUNDLE_DIR" checkout --detach "$CAELESTIA_COMMIT"
+git -C "$BUNDLE_DIR" submodule sync --recursive
+git -C "$BUNDLE_DIR" submodule update --init --recursive --depth 1 --jobs 2
+
+export BUNDLE_DIR
+export BASE_DISTRO=arch
+export CI=1 NONINTERACTIVE=1 CAELESTIA_SETUP_RUNNING=1 CAELESTIA_FRESH_INSTALL=1
+export CONFIRM_ARG=--noconfirm
+export CAELESTIA_FORCE_BUILD_SHELL=true
+export CAELESTIA_BUILD_JOBS=2
+export CMAKE_BUILD_PARALLEL_LEVEL=2
+export APPLY_DARKLY=false
+export INSTALL_KVANTUM=false
+export INSTALL_FISH=true
+export INSTALL_SDDM=false
+export INSTALL_THUNAR=false
+export INSTALL_VSCODE=false INSTALL_ZED=false
+export INSTALL_SPICETIFY=false INSTALL_DISCORD=false INSTALL_TODOIST=false
+export INSTALL_FIREFOX_THEME=false
+
+log "Deploying the upstream KDE configuration and building the Caelestia shell (two jobs max)."
+bash "$BUNDLE_DIR/scripts/02a-submodules.sh"
+bash "$BUNDLE_DIR/scripts/03-deploy-configs.sh"
+bash "$BUNDLE_DIR/scripts/04-deploy-kde.sh"
+bash "$BUNDLE_DIR/scripts/08-build-shell.sh"
+bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
+bash "$BUNDLE_DIR/scripts/10-autostart.sh"
+
+log "Starting the Caelestia shell in the existing Plasma/KWin session."
+systemctl --user daemon-reload
+systemctl --user start caelestia-shell.service
+
+touch "$DONE_FILE"
+rm -f "$AUTOSTART_FILE"
+notify "Caelestia KDE is installed and running. Plasma/KWin remains the compositor; no Hyprland session was installed."
+log "Caelestia KDE setup completed successfully."
+exit 0
