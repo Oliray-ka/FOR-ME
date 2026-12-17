@@ -292,7 +292,7 @@ pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan
 # Resolve and download every target package and dependency while the target disk is
 # still untouched. pacstrap will reuse /var/cache/pacman/pkg after formatting.
 log "Downloading the complete package set before any destructive disk operation."
-pacman -Sw --needed --noconfirm -- "${ALL_PACKAGES[@]}" \
+pacman -Sw --noconfirm -- "${ALL_PACKAGES[@]}" \
     || die "A target package or dependency could not be downloaded/verified. No partition has been formatted."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
@@ -305,10 +305,7 @@ tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
 [[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "The pinned Glassy archive has an unexpected layout."
 
 log "Downloading rEFInd and verifying its ext4 EFI driver before formatting."
-REFIND_CACHE="$WORK_DIR/refind-cache"
-mkdir -p "$REFIND_CACHE"
-pacman --cachedir "$REFIND_CACHE" -Sw --noconfirm refind || die "Could not download the rEFInd package."
-REFIND_PACKAGE="$(find "$REFIND_CACHE" -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
 [[ -n "$REFIND_PACKAGE" ]] || die "The rEFInd package was not downloaded."
 bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' \
     || die "The rEFInd package does not contain ext4_x64.efi."
@@ -350,6 +347,7 @@ pacstrap -K -c "$MNT" "${PACKAGES[@]}"
 # Seed the new system package cache from already downloaded and verified files.
 mkdir -p "$MNT/var/cache/pacman/pkg"
 cp -an /var/cache/pacman/pkg/*.pkg.tar.* "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
+cp -an /var/cache/pacman/pkg/*.sig "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
