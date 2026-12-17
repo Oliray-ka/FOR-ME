@@ -68,6 +68,15 @@ if [[ -n "$CURRENT_ORDER" ]]; then
   done
   efibootmgr --bootorder "$NEW_ORDER" || log 'WARNING: firmware refused BootOrder update; preserving the existing entry.'
 fi
+log 'Repairing the missing per-user primary group from the interrupted installer.'
+arch-chroot "$MNT" /bin/bash -s -- oliray <<'REPAIR_GROUP'
+set -Eeuo pipefail
+id oliray >/dev/null 2>&1 || { echo "User oliray is missing; refusing to create a replacement account blindly." >&2; exit 1; }
+getent group oliray >/dev/null 2>&1 || groupadd oliray
+usermod -g oliray oliray
+[[ -f /home/oliray/OLIOS-INITIAL-PASSWORD.txt ]] && chown oliray:oliray /home/oliray/OLIOS-INITIAL-PASSWORD.txt
+REPAIR_GROUP
+
 log 'Running the remaining OliOS desktop/component stage.'
 COMPONENT_SCRIPT=/tmp/olios-components-resume.sh
 curl -fsSL --retry 5 --retry-all-errors "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" || die 'Could not download component stage.'
