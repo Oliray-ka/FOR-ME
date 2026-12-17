@@ -532,7 +532,7 @@ fi
 # Remove obsolete Linux boot entries before installing a fresh GRUB entry.
 while IFS=$'\t' read -r old_id old_label; do
     [[ "$old_id" =~ ^[0-9A-Fa-f]{4}$ ]] || continue
-    case "\${old_label,,}" in
+    case "${old_label,,}" in
         *furros*|*furos*|*olios\ refind*|*olios\ grub*|olios)
             efibootmgr --bootnum "$old_id" --delete-bootnum
             ;;
@@ -552,9 +552,9 @@ CHROOT
 if [[ -d /var/lib/iwd ]]; then
     shopt -s nullglob
     IWD_PROFILES=(/var/lib/iwd/*.psk /var/lib/iwd/*.open /var/lib/iwd/*.8021x)
-    if (( \${#IWD_PROFILES[@]} )); then
+    if (( ${#IWD_PROFILES[@]} )); then
         install -d -m 0700 -o root -g root "$MNT/var/lib/iwd"
-        for profile in "\${IWD_PROFILES[@]}"; do
+        for profile in "${IWD_PROFILES[@]}"; do
             [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
         done
     fi
@@ -563,9 +563,9 @@ fi
 if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -s nullglob
     NM_PROFILES=(/etc/NetworkManager/system-connections/*.nmconnection)
-    if (( \${#NM_PROFILES[@]} )); then
+    if (( ${#NM_PROFILES[@]} )); then
         install -d -m 0700 -o root -g root "$MNT/etc/NetworkManager/system-connections"
-        for profile in "\${NM_PROFILES[@]}"; do
+        for profile in "${NM_PROFILES[@]}"; do
             [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
         done
     fi
@@ -579,8 +579,8 @@ CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]
 [[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
 NEW_BOOT_ORDER="$GRUB_BOOT_ID"
 IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
-for entry in "\${ORDER_ENTRIES[@]}"; do
-    [[ -n "$entry" && "\${entry^^}" != "\${GRUB_BOOT_ID^^}" ]] || continue
+for entry in "${ORDER_ENTRIES[@]}"; do
+    [[ -n "$entry" && "${entry^^}" != "${GRUB_BOOT_ID^^}" ]] || continue
     NEW_BOOT_ORDER+=",$entry"
 done
 efibootmgr --bootorder "$NEW_BOOT_ORDER"
