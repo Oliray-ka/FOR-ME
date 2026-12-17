@@ -407,7 +407,7 @@ pacman -Qi olios-initramfs-provider | grep -Eq '^Provides[[:space:]]*:[[:space:]
 log "Preflighting the exact OliOS package set before formatting."
 log "Preflighting the exact OliOS package set before formatting."
 KERNEL_PACKAGES=(
-    linux linux-headers linux-cachyos linux-cachyos-headers
+    linux linux-headers linux-cachyos
 )
 PACKAGES=(
     base base-devel mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
@@ -638,7 +638,7 @@ pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst
 rm -f /root/olios-initramfs-provider.pkg.tar.zst
-pacman -S --needed --noconfirm linux linux-headers linux-cachyos linux-cachyos-headers
+pacman -S --needed --noconfirm linux linux-headers linux-cachyos
 mkinitcpio -P
 [[ -s /boot/vmlinuz-linux && -s /boot/initramfs-linux.img ]] || { echo "The Arch fallback kernel or initramfs is missing." >&2; exit 1; }
 [[ -s /boot/vmlinuz-linux-cachyos && -s /boot/initramfs-linux-cachyos.img ]] || { echo "The CachyOS kernel or initramfs is missing." >&2; exit 1; }
