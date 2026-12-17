@@ -140,6 +140,7 @@ pass "Mayonnaise, Bottles, first-login Caelestia KDE and wallpaper wiring"
 
 ROUNDED="$ROOT/olios-components/install-rounded-corners.sh"
 grep -Fq 'SOURCE_COMMIT="f6a0864e4fdb2ad237e53a7c96bee91cc7ad7c91"' "$ROUNDED" || fail "Pinned Rounded Corners revision missing"
+grep -Fq 'bash "$ROUNDED_HELPER" install "$TARGET_ROOT" "$USERNAME"' "$COMPONENTS" || fail "Rounded Corners installer mode or target arguments are wrong"
 grep -Fq 'Target = kwin' "$ROUNDED" || fail "KWin upgrade rebuild hook is missing"
 grep -Fq 'IOSchedulingClass=idle' "$ROUNDED" || fail "Rounded Corners rebuild is not low priority"
 grep -Fq 'ConditionPathExists=/var/lib/olios/rounded-corners-rebuild-required' "$ROUNDED" || fail "Rounded Corners rebuild service is not conditional"

@@ -49,7 +49,7 @@ log "Installing shader-based rounded window corners."
 ROUNDED_HELPER="$WORK_DIR/install-rounded-corners.sh"
 if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-rounded-corners.sh" -o "$ROUNDED_HELPER"; then
     chmod 0700 "$ROUNDED_HELPER"
-    if ! bash "$ROUNDED_HELPER" "$TARGET_ROOT" "$USERNAME"; then
+    if ! bash "$ROUNDED_HELPER" install "$TARGET_ROOT" "$USERNAME"; then
         warn "Rounded Corners did not build; Plasma remains usable with native window corners. See $LOG_FILE."
     fi
 else
