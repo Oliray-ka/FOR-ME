@@ -13,6 +13,7 @@ EXPECTED_TIMEZONE="Europe/Moscow"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
+CACHYOS_STABLE_REPO_BASE="https://mirror.cachyos.org/repo/x86_64/cachyos"
 THORIUM_VERSION="158.0.8127.41"
 THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
 THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"
@@ -179,7 +180,7 @@ else
 fi
 
 PACMAN_CONF_TMP="$(mktemp /tmp/olios-pacman-conf.XXXXXX)"
-if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
+if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" -v cachyos_stable_base="$CACHYOS_STABLE_REPO_BASE" '
     BEGIN { skip_repo = 0; inserted = 0 }
     /^\[[^]]+\]$/ {
         section = $0
@@ -201,6 +202,10 @@ if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
             print "Server = " cachyos_base "/cachyos-extra-v3"
             print "SigLevel = Required DatabaseOptional"
             print ""
+            print "[cachyos]"
+            print "Server = " cachyos_stable_base
+            print "SigLevel = Required DatabaseOptional"
+            print ""
             inserted = 1
         }
     }
@@ -213,7 +218,7 @@ fi
 install -m 0644 "$PACMAN_CONF_TMP" /etc/pacman.conf
 rm -f "$PACMAN_CONF_TMP"
 
-log "Synchronizing Arch and CachyOS x86-64-v3 package databases."
+log "Synchronizing Arch and CachyOS v3/stable package databases."
 pacman -Sy --noconfirm || die "Could not synchronize Arch and CachyOS package databases."
 log "Clearing cached live-ISO packages before staging large external downloads."
 pacman -Scc --noconfirm || die "Could not clear the Arch ISO package cache."
@@ -381,7 +386,7 @@ chmod 0755 "$ARDUINO_IDE_STAGE"
 log "Preflighting the exact OliOS package set before formatting."
 CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers dracut efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    base base-devel linux linux-headers mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     telegram-desktop discord
@@ -607,9 +612,9 @@ pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
-# Arch's current kernel packages require an initramfs provider. dracut is
-# installed explicitly and its pacman hooks build images for kernel installs/upgrades.
-dracut --force --regenerate-all
+# CachyOS mkinitcpio is selected from [cachyos]; that build provides the
+# initramfs virtual dependency required by current Arch and CachyOS kernels.
+mkinitcpio -P
 [[ -s /boot/vmlinuz-linux && -s /boot/initramfs-linux.img ]] || { echo "The Arch fallback kernel or initramfs is missing." >&2; exit 1; }
 [[ -s /boot/vmlinuz-linux-cachyos && -s /boot/initramfs-linux-cachyos.img ]] || { echo "The CachyOS kernel or initramfs is missing." >&2; exit 1; }
 pacman -U --noconfirm /root/olios-happ.pkg.tar.zst
