@@ -74,6 +74,8 @@ rm -f "$PACMAN_CONF_TMP"
 
 log "Synchronizing current Arch, multilib and CachyOS databases."
 pacman -Sy --noconfirm
+TEMP_DIR="$(mktemp -d /tmp/olios-package-resolution.XXXXXX)"
+trap 'rm -rf -- "$TEMP_DIR"' EXIT
 log "Creating a local initramfs virtual provider for Arch kernel dependency resolution."
 PROVIDER_REPO="$TEMP_DIR/olios-local-repo"
 PROVIDER_ROOT="$TEMP_DIR/olios-provider-root"
@@ -102,8 +104,6 @@ bsdtar -xOf "$PROVIDER_PKG" .PKGINFO | grep -Fxq "provides = initramfs" || die "
 
 
 log "Downloading only Happ metadata to include its real runtime dependencies."
-TEMP_DIR="$(mktemp -d /tmp/olios-package-resolution.XXXXXX)"
-trap 'rm -rf -- "$TEMP_DIR"' EXIT
 HAPP_URL="https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.17/Happ.linux.x64.pkg.tar.zst"
 HAPP_SHA256="368182f972e385f37627a16c1259be747d8bd23896eb37b88a564c537eb0fcf1"
 curl -fL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 900 "$HAPP_URL" -o "$TEMP_DIR/happ.pkg.tar.zst"
