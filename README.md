@@ -41,7 +41,7 @@ The preflight resolves and downloads the complete target package set (including 
 - Bottles Flatpak integration and `paru` AUR helper. No other AUR packages are installed automatically.
 - Flatpak and Flathub are configured by a retrying first-boot system service after D-Bus and network are available; that service then installs Bottles. It does not try to use Flatpak's system helper inside `arch-chroot`.
 - Caelestia input/Quick Share support uses `ydotool`, an access-controlled `uinput` udev rule, and Avahi. It does not install or enable a firewall service just to open a port.
-- PipeWire, NetworkManager+iwd, AMD Mesa/Vulkan stack, Intel microcode, fstrim and power-profiles-daemon.
+- PipeWire, NetworkManager+iwd, AMD Mesa/Vulkan stack, Intel microcode, Bluetooth, CUPS printing, Avahi, fstrim and power-profiles-daemon.
 
 ZRAM is not enabled. Firefox is not installed. Thorium is currently withheld rather than installing the stale AUR binary recipe (M138) or an unverified download; a supported current Linux build can be added when upstream publishes one.
 
