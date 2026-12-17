@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.5 — private hardware profile
+# OliOS installer 0.3.6 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.5"
+OLIOS_VERSION="0.3.6"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -12,6 +12,15 @@ EXPECTED_USER="oliray"
 EXPECTED_TIMEZONE="Europe/Moscow"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
+THORIUM_VERSION="158.0.8127.41"
+THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
+THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"
+HAPP_VERSION="4.8.17"
+HAPP_URL="https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.17/Happ.linux.x64.pkg.tar.zst"
+HAPP_SHA256="368182f972e385f37627a16c1259be747d8bd23896eb37b88a564c537eb0fcf1"
+ARDUINO_IDE_VERSION="2.3.11"
+ARDUINO_IDE_URL="https://github.com/arduino/arduino-ide/releases/download/2.3.11/arduino-ide_2.3.11_Linux_64bit.AppImage"
+ARDUINO_IDE_SHA256="f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"
 MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
@@ -59,7 +68,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.5 installer
+OliOS 0.3.6 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -69,7 +78,7 @@ Run the installer:
   bash /tmp/olios-install.sh
 
 Options:
-  --dry-run   Run hardware, repository and ESP checks without formatting.
+  --dry-run   Run hardware, repository, package and ESP checks without formatting.
   --help      Show this help.
 
 This private profile uses /dev/nvme0n1p2 as root and the existing /dev/nvme0n1p3 as its dedicated 512 MiB EFI partition on PSEJN512GA87EC0.
@@ -300,35 +309,98 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 ok "Dedicated OliOS EFI verified: $ESP (512 MiB)."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
+log "Downloading and verifying Happ and Arduino IDE before formatting."
 
-log "Preparing the minimal Arch + KDE package set."
+HAPP_STAGE="$WORK_DIR/Happ.linux.x64.pkg.tar.zst"
+curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$HAPP_URL" -o "$HAPP_STAGE" \
+    || die "Could not download Happ. No partition has been formatted."
+HAPP_ACTUAL_SHA256="$(sha256sum "$HAPP_STAGE" | awk '{print $1}')"
+[[ "$HAPP_ACTUAL_SHA256" == "$HAPP_SHA256" ]] || die "Happ SHA-256 mismatch. No partition has been formatted."
+bsdtar -tf "$HAPP_STAGE" > "$WORK_DIR/happ-package-files.txt" || die "Could not inspect the Happ package archive."
+HAPP_PKGINFO_ENTRY="$(awk '/(^|\/)\.PKGINFO$/ {print; exit}' "$WORK_DIR/happ-package-files.txt")"
+[[ -n "$HAPP_PKGINFO_ENTRY" ]] || die "The Happ package has no .PKGINFO metadata."
+bsdtar -xOf "$HAPP_STAGE" "$HAPP_PKGINFO_ENTRY" > "$WORK_DIR/happ.PKGINFO" \
+    || die "Could not read the Happ package metadata."
+HAPP_PKG_NAME="$(sed -n 's/^pkgname = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
+HAPP_PKG_ARCH="$(sed -n 's/^arch = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
+[[ "$HAPP_PKG_NAME" =~ ^[a-z0-9][a-z0-9@._+-]*$ && ( "$HAPP_PKG_ARCH" == "x86_64" || "$HAPP_PKG_ARCH" == "any" ) ]] \
+    || die "The downloaded Happ archive is not a valid x86_64 Arch package."
+HAPP_DEPENDENCIES=()
+while IFS= read -r dependency; do
+    package="${dependency%%[<=>]*}"
+    [[ "$package" =~ ^[a-zA-Z0-9@._+-]+$ ]] || die "Invalid Happ dependency in package metadata."
+    HAPP_DEPENDENCIES+=("$package")
+done < <(sed -n 's/^depend = //p' "$WORK_DIR/happ.PKGINFO")
+if (( ${#HAPP_DEPENDENCIES[@]} )); then
+    mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
+fi
+
+ARDUINO_IDE_STAGE="$WORK_DIR/Arduino-IDE.AppImage"
+curl -fL --retry 3 --connect-timeout 15 --max-time 1200 "$ARDUINO_IDE_URL" -o "$ARDUINO_IDE_STAGE" \
+    || die "Could not download Arduino IDE. No partition has been formatted."
+ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
+[[ "$ARDUINO_IDE_ACTUAL_SHA256" == "$ARDUINO_IDE_SHA256" ]] \
+    || die "Arduino IDE SHA-256 mismatch. No partition has been formatted."
+[[ "$(od -An -t x1 -N4 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] \
+    || die "Arduino IDE download is not an ELF AppImage."
+chmod 0755 "$ARDUINO_IDE_STAGE"
+
+log "Preflighting the exact OliOS package set before formatting."
+CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers efibootmgr
-    linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
-    sudo git curl wget rsync ca-certificates jq
+    base base-devel linux linux-headers efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
+    telegram-desktop discord
     plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor
     kwin polkit-kde-agent
-    sddm sddm-kcm dolphin ark konsole systemsettings
-    xdg-desktop-portal xdg-desktop-portal-kde qt6-wayland xorg-xwayland
-    grub
-    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber
-    mesa libva vulkan-radeon vulkan-icd-loader
-    lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
-    xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata breeze-cursors
+    sddm sddm-kcm dolphin dolphin-plugins ark konsole systemsettings xdg-desktop-portal xdg-desktop-portal-kde
+    qt6-wayland xorg-xwayland
+    grub breeze-grub flatpak
+    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
+    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
+    xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
+    ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd
+    cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
+    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem kpipewire krunner baloo networkmanager-qt
+    pulseaudio-qt libpipewire aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse libsecret ksshaskpass
+    wl-clipboard cliphist wl-clip-persist inotify-tools trash-cli jq power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
+    quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
+    imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config papirus-icon-theme adw-gtk-theme
+    ydotool avahi sndio bluez bluez-utils cups fuse2
+    breeze-cursors mangohud lib32-mangohud android-tools android-udev libepoxy kcmutils vulkan-headers
+    platformio-core platformio-core-udev esptool arduino-cli avrdude openocd
+    usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
 )
+ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" "${HAPP_DEPENDENCIES[@]}")
+pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
+    || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
+(( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
 
 # Do not pre-download packages into the Arch ISO overlay: it is RAM-backed and
 # can fill up long before the NVMe root partition does. pacstrap will download
 # directly into the target filesystem through a temporary bind mount below.
 
+log "Downloading the pinned Thorium AVX2 AppImage before formatting."
+THORIUM_STAGE="$WORK_DIR/Thorium.AppImage"
+curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$THORIUM_URL" -o "$THORIUM_STAGE" || die "Could not download Thorium. No partition has been formatted."
+THORIUM_ACTUAL_SHA256="$(sha256sum "$THORIUM_STAGE" | awk '{print $1}')"
+[[ "$THORIUM_ACTUAL_SHA256" == "$THORIUM_SHA256" ]] || die "Thorium AppImage SHA-256 mismatch. No partition has been formatted."
+[[ "$(od -An -t x1 -N4 "$THORIUM_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] || die "Thorium download is not an ELF AppImage."
+chmod 0755 "$THORIUM_STAGE"
+
+COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
+curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
+    || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
+chmod 700 "$COMPONENT_SCRIPT"
 
 log "Hardware profile verified."
 printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
 printf '  New OliOS EFI: %s (512 MiB, created and verified)\n' "${DISK}p3"
-printf '  Root FS     : ext4\n  Bootloader : GRUB\n'
+printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
+printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
 printf '  Disk table  : p2 is reduced only if free space after it is insufficient; p3 becomes OliOS EFI\n'
 printf '  Windows EFI : will not be formatted\n'
 
@@ -363,14 +435,58 @@ MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
 ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
 (( ESP_DEVICE_BYTES >= 512*1024*1024 )) || die "The mounted OliOS EFI device is smaller than 512 MiB."
 
-log "Installing the minimal Arch + KDE Plasma 6 system."
+log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
 
-log "Verifying the GRUB package contents from the NVMe cache."
+log "Verifying GRUB and Breeze package contents from the NVMe cache."
 GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-[[ -n "$GRUB_PACKAGE" ]] || die "GRUB is missing from the target cache."
+BREEZE_GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'breeze-grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+[[ -n "$GRUB_PACKAGE" && -n "$BREEZE_GRUB_PACKAGE" ]] || die "GRUB or Breeze GRUB theme is missing from the target cache."
 bsdtar -tf "$GRUB_PACKAGE" > "$WORK_DIR/grub-package-files.txt" || die "Could not inspect GRUB package."
+bsdtar -tf "$BREEZE_GRUB_PACKAGE" > "$WORK_DIR/breeze-grub-package-files.txt" || die "Could not inspect Breeze GRUB package."
 grep -Fxq 'usr/bin/grub-install' "$WORK_DIR/grub-package-files.txt" || die "GRUB package is incomplete."
+grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' "$WORK_DIR/breeze-grub-package-files.txt" || die "Breeze GRUB theme package is incomplete."
+
+log "Installing verified Thorium AppImage."
+install -d -m 0755 "$MNT/opt/thorium" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
+install -m 0755 "$THORIUM_STAGE" "$MNT/opt/thorium/Thorium.AppImage"
+ln -sfn /opt/thorium/Thorium.AppImage "$MNT/usr/local/bin/thorium"
+cat > "$MNT/usr/share/applications/thorium.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Thorium
+GenericName=Web Browser
+Comment=Thorium Chromium-based web browser
+Exec=/opt/thorium/Thorium.AppImage %U
+TryExec=/opt/thorium/Thorium.AppImage
+Icon=web-browser
+Terminal=false
+StartupNotify=true
+StartupWMClass=thorium-browser
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;application/xml;image/webp;x-scheme-handler/http;x-scheme-handler/https;
+DESKTOP
+chmod 0644 "$MNT/usr/share/applications/thorium.desktop"
+
+log "Installing official Arduino IDE 2 AppImage."
+install -d -m 0755 "$MNT/opt/arduino-ide" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
+install -m 0755 "$ARDUINO_IDE_STAGE" "$MNT/opt/arduino-ide/Arduino-IDE.AppImage"
+ln -sfn /opt/arduino-ide/Arduino-IDE.AppImage "$MNT/usr/local/bin/arduino-ide"
+cat > "$MNT/usr/share/applications/arduino-ide.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Arduino IDE 2
+GenericName=Arduino Development Environment
+Comment=Develop for Arduino-compatible boards
+Exec=/opt/arduino-ide/Arduino-IDE.AppImage %U
+TryExec=/opt/arduino-ide/Arduino-IDE.AppImage
+Icon=applications-development
+Terminal=false
+StartupNotify=true
+Categories=Development;Electronics;IDE;
+MimeType=text/x-arduino;
+DESKTOP
+chmod 0644 "$MNT/usr/share/applications/arduino-ide.desktop"
 # Package archives are already on the target through the cache bind mount.
 mkdir -p "$MNT/var/lib/pacman/sync"
 cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
@@ -382,6 +498,7 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 [[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
+install -m 0600 "$HAPP_STAGE" "$MNT/root/olios-happ.pkg.tar.zst"
 
 log "Generating fstab; the dedicated OliOS EFI partition is mounted at /efi."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
@@ -457,12 +574,18 @@ pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
+pacman -U --noconfirm /root/olios-happ.pkg.tar.zst
+rm -f /root/olios-happ.pkg.tar.zst
 
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
 systemctl enable iwd.service
 systemctl enable systemd-timesyncd.service
 systemctl enable fstrim.timer
+systemctl enable power-profiles-daemon.service
+systemctl enable bluetooth.service
+systemctl enable cups.service
+systemctl enable avahi-daemon.service
 systemctl set-default graphical.target
 
 install -d -m 0755 /etc/sddm.conf.d
@@ -493,6 +616,7 @@ set_grub_default GRUB_TIMEOUT_STYLE 'menu'
 set_grub_default GRUB_DISTRIBUTOR '"OliOS"'
 set_grub_default GRUB_GFXMODE 'auto'
 set_grub_default GRUB_GFXPAYLOAD_LINUX 'keep'
+set_grub_default GRUB_THEME '"/usr/share/grub/themes/breeze/theme.txt"'
 set_grub_default GRUB_DISABLE_OS_PROBER 'true'
 set_grub_default GRUB_PRELOAD_MODULES '"part_gpt fat"'
 
@@ -611,6 +735,12 @@ chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
 
+log "Installing the prebuilt OliOS components and scheduling Caelestia first-login setup."
+if ! OLIOS_INSTALL_MAYONNAISE=1 MAYONNAISE_JOBS=2 OLIOS_INSTALL_BOTTLES=1 \
+    bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
+    die "A required desktop component failed. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
+fi
+
 mkdir -p "$MNT/var/log"
 cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
 sync
@@ -623,6 +753,7 @@ TARGET_MOUNTED_BY_SCRIPT=0
 sync
 
 ok "OliOS $OLIOS_VERSION installation completed."
+printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (new dedicated OliOS EFI, 512 MiB)\nWindows EFI: %s (untouched)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$WINDOWS_ESP" "$THORIUM_VERSION"
 printf '\n[OliOS] Rebooting into OliOS.\n'
 sync
 reboot
