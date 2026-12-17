@@ -7,6 +7,7 @@ pass() { printf '[PASS] %s\n' "$*"; }
 
 FILES=(
     "$ROOT/install.sh"
+    "$ROOT/create-efi.sh"
     "$ROOT/olios-components/install-from-live.sh"
     "$ROOT/olios-components/olios-caelestia-first-login.sh"
     "$ROOT/olios-components/install-rounded-corners.sh"
@@ -20,7 +21,7 @@ for file in "${FILES[@]}"; do
     bash -n "$file" || fail "Bash syntax error: $file"
 done
 bash -n "$ROOT/tests/run-static-tests.sh" || fail "Test runner syntax error"
-pass "Bash syntax for installer, components, Mayonnaise, Bottles and PKGBUILD"
+pass "Bash syntax for installer, standalone EFI creator, components, Mayonnaise, Bottles and PKGBUILD"
 
 python3 - "$ROOT" <<'PY'
 import pathlib, sys
@@ -41,23 +42,20 @@ INSTALLER="$ROOT/install.sh"
 grep -Fq 'Hello, Oliray!' "$INSTALLER" || fail "Startup greeting is missing"
 grep -Fq 'EFI mount verification failed' "$INSTALLER" || fail "Dedicated EFI mount source is not verified"
 grep -Fq 'FATAL: /efi is not mounted from the dedicated OliOS EFI UUID' "$INSTALLER" || fail "GRUB can run without verifying the dedicated EFI UUID"
-grep -Fq 'RESIZE_TARGET=0' "$INSTALLER" || fail "Installer does not reuse an existing free EFI gap"
-grep -Fq 'Enough unallocated space already exists after p2; no shrink needed.' "$INSTALLER" || fail "Installer may shrink p2 again after a partial run"
 grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$INSTALLER" || fail "Wrong fixed root target"
 grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$INSTALLER" || fail "Missing SSD model guard"
 grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
 grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target timezone"
 grep -Fq 'grub breeze-grub flatpak' "$INSTALLER" || fail "GRUB and Breeze theme are not in the package set"
 grep -Fq 'grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck' "$INSTALLER" || fail "Compressed GRUB UEFI installation is missing"
-grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$INSTALLER" || fail "Dedicated 512 MiB EFI partition sizing is missing"
-grep -Fq 'sfdisk --partno "$TARGET_PARTNUM" "$DISK"' "$INSTALLER" || fail "OliOS root partition is not reduced to make room for EFI"
-grep -Fq 'sfdisk --append "$DISK"' "$INSTALLER" || fail "Dedicated EFI partition is not created"
-grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$INSTALLER" || fail "Dedicated OliOS EFI is not formatted as FAT32"
-PARTITION_LINE="$(grep -nF 'log "Creating the 512 MiB OliOS EFI now, before package downloads."' "$INSTALLER" | cut -d: -f1)"
-DOWNLOAD_LINE="$(grep -nF 'log "Downloading and verifying Happ and Arduino IDE before formatting."' "$INSTALLER" | cut -d: -f1)"
-[[ -n "$PARTITION_LINE" && -n "$DOWNLOAD_LINE" && "$PARTITION_LINE" -lt "$DOWNLOAD_LINE" ]] || fail "Dedicated EFI is not created before package downloads"
-grep -Fq 'if (( PART_COUNT == 3 )); then' "$INSTALLER" || fail "Interrupted-run EFI partition recovery is missing"
-grep -Fq 'Existing p3 is not an EFI System Partition' "$INSTALLER" || fail "Existing p3 is not validated before reuse"
+grep -Fq 'Dedicated EFI /dev/nvme0n1p3 is missing. Run create-efi.sh first.' "$INSTALLER" || fail "Installer does not require the separate EFI preparation script"
+if grep -Eq 'sfdisk --append|sfdisk --partno|mkfs.fat' "$INSTALLER"; then fail "Installer still modifies the partition table or formats the EFI"; fi
+CREATOR="$ROOT/create-efi.sh"
+grep -Fq 'EXPECTED_MODEL="PSEJN512GA87EC0"' "$CREATOR" || fail "Standalone EFI creator lacks the target SSD model guard"
+grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$CREATOR" || fail "Standalone EFI creator does not allocate 512 MiB"
+grep -Fq 'sfdisk --append "$DISK"' "$CREATOR" || fail "Standalone EFI creator does not create p3"
+grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$CREATOR" || fail "Standalone EFI creator does not format p3 as FAT32"
+grep -Fq 'Existing p3 is not an EFI System Partition' "$CREATOR" || fail "Standalone EFI creator does not validate existing p3"
 grep -Fq 'search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID' "$INSTALLER" || fail "Windows chainloader does not point to the original Windows EFI"
 if grep -Fq 'ESP_PROJECTED_FREE_BYTES' "$INSTALLER"; then fail "Obsolete Windows EFI free-space check remains"; fi
 grep -Fq 'rm -rf -- /efi/EFI/OliOS' "$INSTALLER" || fail "Stale OliOS EFI directory is not cleaned before GRUB install"
