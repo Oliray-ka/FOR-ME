@@ -36,8 +36,8 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.16 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
-grep -Fq '# OliOS installer 0.3.16' "$ROOT/install.sh" || fail "Installer header version is stale"
+grep -q 'OliOS 0.3.17 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -Fq '# OliOS installer 0.3.17' "$ROOT/install.sh" || fail "Installer header version is stale"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -67,6 +67,7 @@ grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target 
 grep -Fq 'grub breeze-grub flatpak' "$INSTALLER" || fail "GRUB and Breeze theme are not in the package set"
 grep -Fq 'grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck --no-nvram' "$INSTALLER" || fail "GRUB must install files without relying on chroot NVRAM writes"
 grep -Fq 'efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --label "OliOS" --loader' "$INSTALLER" || fail "Installer must explicitly create the OliOS UEFI entry from the live environment"
+grep -Fq 'OliOS([[:space:]].*)?' "$INSTALLER" || fail "UEFI verification must accept a firmware device-path suffix after the OliOS label"
 grep -Fq 'GRUB_EFI_FILE="$MNT/efi/EFI/OliOS/grubx64.efi"' "$INSTALLER" || fail "GRUB EFI loader file is not verified before NVRAM entry creation"
 grep -Fq 'Dedicated EFI $ESP is missing. Run create-efi.sh first.' "$INSTALLER" || fail "Installer does not require the separate EFI preparation script"
 if grep -Eq 'sfdisk --append|sfdisk --partno|mkfs.fat' "$INSTALLER"; then fail "Installer still modifies the partition table or formats the EFI"; fi
