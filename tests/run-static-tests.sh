@@ -95,6 +95,7 @@ grep -Fq 'mkinitcpio -P' "$INSTALLER" || fail "mkinitcpio initramfs generation i
 grep -Fq 'provides = initramfs' "$INSTALLER" || fail "Local initramfs provider metadata is missing"
 grep -Fq 'repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG"' "$INSTALLER" || fail "Local initramfs provider repository is not indexed"
 grep -Fq 'ln -sfn "olios-local.db.tar.gz" "$PROVIDER_REPO/olios-local.db"' "$INSTALLER" || fail "Pacman local repository database symlink is missing"
+grep -Fq 'chmod 0755 "$WORK_DIR" "$PROVIDER_REPO"' "$INSTALLER" || fail "Local pacman repository is not readable by the sandbox user"
 grep -Fq '!skip_repo { print }' "$INSTALLER" || fail "Temporary local provider repo is not removed from installed pacman.conf"
 grep -Fq 'initramfs-linux-cachyos.img' "$INSTALLER" || fail "CachyOS initramfs is not checked"
 PACKAGE_BLOCK="$(sed -n '/^PACKAGES=(/,/^)/p' "$INSTALLER")"
