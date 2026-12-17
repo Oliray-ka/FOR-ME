@@ -84,7 +84,7 @@ grep -Fq 'Architecture = x86_64 x86_64_v3' "$INSTALLER" || fail "Stock pacman do
 grep -Fq 'print "[cachyos-v3]"' "$INSTALLER" || fail "CachyOS v3 package repository is missing"
 grep -Fq 'print "[cachyos-core-v3]"' "$INSTALLER" || fail "CachyOS core v3 repository is missing"
 grep -Fq 'print "[cachyos-extra-v3]"' "$INSTALLER" || fail "CachyOS extra v3 repository is missing"
-if grep -Eq '^\[cachyos\]
+if grep -Fq "[cachyos]" "$INSTALLER"; then fail "CachyOS custom pacman repository must not be enabled"; fi
 grep -Fq 'pacman -Sp --print-format' "$INSTALLER" || fail "Package resolution preflight missing"
 CACHE_CLEAR_LINE="$(grep -nF 'pacman -Scc --noconfirm' "$INSTALLER" | cut -d: -f1)"
 FORMAT_LINE="$(grep -nF 'Formatting only $TARGET as ext4.' "$INSTALLER" | cut -d: -f1)"
