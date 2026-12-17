@@ -34,7 +34,7 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.2.2 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.3.0 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -44,7 +44,13 @@ grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
 grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target timezone"
 grep -Fq 'grub breeze-grub flatpak' "$INSTALLER" || fail "GRUB and Breeze theme are not in the package set"
 grep -Fq 'grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck' "$INSTALLER" || fail "Compressed GRUB UEFI installation is missing"
-grep -Fq 'ESP_PROJECTED_FREE_BYTES >= 72*1024*1024' "$INSTALLER" || fail "EFI free-space preflight does not account for stale OliOS files"
+grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$INSTALLER" || fail "Dedicated 512 MiB EFI partition sizing is missing"
+grep -Fq 'sfdisk --part-size "$DISK" "$TARGET_PARTNUM" "$NEW_TARGET_SECTORS"' "$INSTALLER" || fail "OliOS root partition is not reduced to make room for EFI"
+grep -Fq 'sfdisk --append "$DISK"' "$INSTALLER" || fail "Dedicated EFI partition is not created"
+grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$INSTALLER" || fail "Dedicated OliOS EFI is not formatted as FAT32"
+grep -Fq 'WINDOWS_ESP_UUID="$WINDOWS_ESP_UUID"' "$INSTALLER" && fail "Windows EFI UUID is unexpectedly overwritten" || true
+grep -Fq 'search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID' "$INSTALLER" || fail "Windows chainloader does not point to the original Windows EFI"
+grep -Fq 'ESP_PROJECTED_FREE_BYTES' "$INSTALLER" && fail "Obsolete Windows EFI free-space check remains" || true
 grep -Fq 'rm -rf -- /efi/EFI/OliOS' "$INSTALLER" || fail "Stale OliOS EFI directory is not cleaned before GRUB install"
 grep -Fq 'OLD_OLIOS_EFI_BACKUPS=(/efi/EFI/OliOS-backup-*)' "$INSTALLER" || fail "Stale OliOS EFI backups are not cleaned"
 if grep -Fq 'cp -a /efi/EFI/OliOS' "$INSTALLER"; then fail "Installer must not duplicate stale OliOS files on the small EFI partition"; fi
