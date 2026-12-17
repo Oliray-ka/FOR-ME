@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.0"
+OLIOS_VERSION="0.3.1"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -28,6 +28,8 @@ WORK_DIR=""
 CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-$.asc"
 TARGET_MOUNTED_BY_SCRIPT=0
 DRY_RUN=0
+
+printf "\nHello, Oli!\nOliOS installer v%s\n\n" "$OLIOS_VERSION"
 
 log()  { printf '\n[OliOS] %s\n' "$*"; }
 ok()   { printf '[OK] %s\n' "$*"; }
@@ -61,7 +63,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.0 installer
+OliOS 0.3.1 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
@@ -431,6 +433,14 @@ mkdir -p "$MNT" "$ESP_MNT"
 mount "$TARGET" "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=1
 mount "$ESP" "$ESP_MNT"
+MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
+[[ -n "$MOUNTED_ESP_SOURCE" && "$(readlink -f "$MOUNTED_ESP_SOURCE")" == "$(readlink -f "$ESP")" ]] || die "EFI mount verification failed: $ESP_MNT is not the new $ESP partition."
+ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
+(( ESP_DEVICE_BYTES >= 512*1024*1024 )) || die "The mounted OliOS EFI device is smaller than 512 MiB."
+MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
+[[ -n "$MOUNTED_ESP_SOURCE" && "$(readlink -f "$MOUNTED_ESP_SOURCE")" == "$(readlink -f "$ESP")" ]] || die "EFI mount verification failed: $ESP_MNT is not the new $ESP partition."
+ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
+(( ESP_DEVICE_BYTES >= 512*1024*1024 )) || die "The mounted OliOS EFI device is smaller than 512 MiB."
 
 log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
@@ -645,10 +655,21 @@ for old_backup in "${OLD_OLIOS_EFI_BACKUPS[@]}"; do
 done
 shopt -u nullglob
 
+EFI_MOUNT_SOURCE="$(findmnt -rn -T /efi -o SOURCE | head -n1)"
+EXPECTED_EFI_DEVICE="$(blkid -U "$ESP_UUID" 2>/dev/null || true)"
+[[ -n "$EFI_MOUNT_SOURCE" && -n "$EXPECTED_EFI_DEVICE" && "$(readlink -f "$EFI_MOUNT_SOURCE")" == "$(readlink -f "$EXPECTED_EFI_DEVICE")" ]] || {
+    echo "FATAL: /efi is not mounted from the dedicated OliOS EFI UUID. Refusing to run GRUB." >&2
+    exit 1
+}
+EFI_TOTAL_BYTES="$(df -PB1 /efi | awk 'END {print $2}')"
+[[ "$EFI_TOTAL_BYTES" =~ ^[0-9]+$ ]] && (( EFI_TOTAL_BYTES >= 500*1024*1024 )) || {
+    echo "FATAL: /efi is smaller than the dedicated 512 MiB OliOS EFI. Refusing to run GRUB." >&2
+    exit 1
+}
 ESP_FREE_AFTER_CLEANUP="$(df -PB1 /efi | awk 'END {print $4}')"
 [[ "$ESP_FREE_AFTER_CLEANUP" =~ ^[0-9]+$ ]] || { echo "Cannot measure free EFI space after cleanup." >&2; exit 1; }
 (( ESP_FREE_AFTER_CLEANUP >= 64*1024*1024 )) || {
-    echo "Less than 64 MiB remains on the Windows EFI partition after removing old OliOS files." >&2
+    echo "Less than 64 MiB remains on the dedicated OliOS EFI after cleanup." >&2
     exit 1
 }
 
