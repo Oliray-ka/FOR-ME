@@ -18,7 +18,7 @@ The new account gets a random password stored in its home directory with mode `0
 ## Component staging
 
 - Mayonnaise is built from a pinned upstream revision and installed as a native Arch package.
-- Caelestia KDE is cloned at release tag `v2.8.0` and verified against pinned commit `f2c96d603adc5edd20a993570bbae74d614b5655` and configured on first Plasma Wayland login. Its wallpaper pack, KDE settings, lock-screen greeter, KWin integration and user service are set up without the upstream AUR installer or a Hyprland session. The explicit tag fetch enables the upstream installer to use its compatible, checksum-checked release prebuilt when available; a source-build fallback is capped at two jobs.
+- Caelestia KDE is cloned at release tag `v2.8.0` and verified against pinned commit `f2c96d603adc5edd20a993570bbae74d614b5655` and configured on first Plasma Wayland login. Its wallpaper pack, KDE settings, lock-screen greeter, KWin integration, on-screen keyboard (`ydotool`/`uinput`) and Quick Share support (Avahi) are set up without the upstream AUR installer or a Hyprland session. The explicit tag fetch enables the upstream installer to use its compatible, checksum-checked release prebuilt when available; a source-build fallback is capped at two jobs.
 - Bottles uses the previously tested OliOS integration archive with its SHA-256 verification. Flathub and Bottles are installed by a retrying systemd service after first boot, when network and system D-Bus are available; Flatpak's system helper is not invoked inside `arch-chroot`.
 - `paru-bin` is built from a PKGBUILD matching the Arch AUR recipe for version 2.2.1, with the published x86_64 SHA-256. No additional AUR applications are installed.
 
