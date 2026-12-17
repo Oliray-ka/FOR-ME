@@ -13,6 +13,9 @@ EXPECTED_TIMEZONE="Europe/Moscow"
 REFIND_GLASSY_REV="dcf38ccca2d4503dcd632549347e5a1ecdf8c100"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
+THORIUM_VERSION="158.0.8127.41"
+THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
+THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"
 MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
@@ -291,7 +294,7 @@ PACKAGES=(
     wl-clipboard cliphist wl-clip-persist inotify-tools trash-cli jq power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
     quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
     imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config papirus-icon-theme adw-gtk-theme
-    ydotool avahi sndio bluez bluez-utils cups
+    ydotool avahi sndio bluez bluez-utils cups fuse2
 )
 ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
 pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
@@ -312,6 +315,14 @@ curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GL
     || die "Could not download rEFInd Glassy. No disk has been modified."
 tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
 [[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "The pinned Glassy archive has an unexpected layout."
+
+log "Downloading the pinned Thorium AVX2 AppImage before formatting."
+THORIUM_STAGE="$WORK_DIR/Thorium.AppImage"
+curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$THORIUM_URL" -o "$THORIUM_STAGE" || die "Could not download Thorium. No partition has been formatted."
+THORIUM_ACTUAL_SHA256="$(sha256sum "$THORIUM_STAGE" | awk '{print $1}')"
+[[ "$THORIUM_ACTUAL_SHA256" == "$THORIUM_SHA256" ]] || die "Thorium AppImage SHA-256 mismatch. No partition has been formatted."
+[[ "$(od -An -t x1 -N4 "$THORIUM_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] || die "Thorium download is not an ELF AppImage."
+chmod 0755 "$THORIUM_STAGE"
 
 log "Downloading rEFInd and verifying its ext4 EFI driver before formatting."
 REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
@@ -362,6 +373,27 @@ mount "$ESP" "$ESP_MNT"
 
 log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
+
+log "Installing verified Thorium AppImage."
+install -d -m 0755 "$MNT/opt/thorium" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
+install -m 0755 "$THORIUM_STAGE" "$MNT/opt/thorium/Thorium.AppImage"
+ln -sfn /opt/thorium/Thorium.AppImage "$MNT/usr/local/bin/thorium"
+cat > "$MNT/usr/share/applications/thorium.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Thorium
+GenericName=Web Browser
+Comment=Thorium Chromium-based web browser
+Exec=/opt/thorium/Thorium.AppImage %U
+TryExec=/opt/thorium/Thorium.AppImage
+Icon=web-browser
+Terminal=false
+StartupNotify=true
+StartupWMClass=thorium-browser
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;application/xml;image/webp;x-scheme-handler/http;x-scheme-handler/https;
+DESKTOP
+chmod 0644 "$MNT/usr/share/applications/thorium.desktop"
 # Seed the new system package cache from already downloaded and verified files.
 mkdir -p "$MNT/var/cache/pacman/pkg" "$MNT/var/lib/pacman/sync"
 cp -an /var/cache/pacman/pkg/*.pkg.tar.* "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
