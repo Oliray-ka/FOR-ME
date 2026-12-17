@@ -66,10 +66,9 @@ usage() {
 OliOS 0.3.4 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
-First create the separate 512 MiB EFI partition:
-  curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/create-efi.sh -o /tmp/create-efi.sh
-  bash /tmp/create-efi.sh
-Then run the installer:
+The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
+The system root is /dev/nvme0n1p2. Do not run create-efi.sh again.
+Run the installer:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
   bash /tmp/olios-install.sh
 
@@ -77,9 +76,8 @@ Options:
   --dry-run   Run hardware, repository, package and ESP checks without formatting.
   --help      Show this help.
 
-This private profile targets /dev/nvme0n1p2 on PSEJN512GA87EC0.
-It requires the separate create-efi.sh script to prepare a dedicated 512 MiB EFI partition.
-The NTFS games partition and Windows EFI partition are never formatted. Existing Windows boot files are preserved.
+This private profile uses /dev/nvme0n1p2 as root and the existing /dev/nvme0n1p3 as its dedicated 512 MiB EFI partition on PSEJN512GA87EC0.
+It does not create, resize, or format the EFI partition. The NTFS games partition and Windows EFI partition are never formatted. Existing Windows boot files are preserved.
 HELP
 }
 
