@@ -346,7 +346,10 @@ TARGET_MOUNTED_BY_SCRIPT=1
 mount "$ESP" "$ESP_MNT"
 
 log "Installing the Arch + Plasma 6 base and both kernels."
-pacstrap -K "$MNT" "${PACKAGES[@]}"
+pacstrap -K -c "$MNT" "${PACKAGES[@]}"
+# Seed the new system package cache from already downloaded and verified files.
+mkdir -p "$MNT/var/cache/pacman/pkg"
+cp -an /var/cache/pacman/pkg/*.pkg.tar.* "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
@@ -424,7 +427,7 @@ pacman-key --populate archlinux
 pacman-key --recv-keys F3B607488DB35A47 --keyserver hkps://keyserver.ubuntu.com
 pacman-key --lsign-key F3B607488DB35A47
 pacman -Sy --noconfirm
-pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers linux linux-headers
+pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
 
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
@@ -469,12 +472,13 @@ if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -u nullglob
 fi
 
-log "Adding Flathub."
-arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo
-
 ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
 [[ -n "$ROOT_UUID" ]] || die "Could not read the ext4 root UUID."
 cat > "$MNT/boot/refind_linux.conf" <<BOOTCONFIG
+# rEFInd replaces %v with the version string of each discovered kernel.
+"OliOS" "root=UUID=$ROOT_UUID rw initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img"
+"OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=boot\intel-ucode.img initrd=boot\initramfs-%v-fallback.img"
+BOOTCONFIG
 "OliOS — CachyOS EEVDF" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-cachyos.img"
 "OliOS — CachyOS fallback initramfs" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-cachyos-fallback.img"
 "OliOS — Arch fallback kernel" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux.img"
@@ -521,7 +525,7 @@ set_refind_option() {
     fi
 }
 set_refind_option timeout 8
-set_refind_option extra_kernel_version_strings 'linux linux-cachyos'
+set_refind_option extra_kernel_version_strings '"linux,linux-cachyos"'
 set_refind_option scanfor 'internal,external,optical'
 set_refind_option default_selection 'OliOS'
 grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf" \
