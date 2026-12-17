@@ -80,12 +80,11 @@ grep -Fq 'efibootmgr --bootorder "$NEW_BOOT_ORDER"' "$INSTALLER" || fail "GRUB U
 if grep -Eq 'REFIND_GLASSY_REV|refind_linux.conf|refind_x64.efi|^ *refind([[:space:]]|$)' "$INSTALLER"; then
     fail "Legacy rEFInd installation code remains"
 fi
-grep -Fq 'CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)' "$INSTALLER" || fail "Cachy kernel package set missing"
+grep -Fq 'KERNEL_PACKAGES=(linux linux-headers linux-cachyos linux-cachyos-headers)' "$INSTALLER" || fail "Arch/CachyOS kernel package group missing"
 grep -Fq 'Architecture = x86_64 x86_64_v3' "$INSTALLER" || fail "Stock pacman does not accept CachyOS x86_64_v3 packages"
 grep -Fq 'print "[cachyos-v3]"' "$INSTALLER" || fail "CachyOS v3 package repository is missing"
 grep -Fq 'print "[cachyos-core-v3]"' "$INSTALLER" || fail "CachyOS core v3 repository is missing"
 grep -Fq 'print "[cachyos-extra-v3]"' "$INSTALLER" || fail "CachyOS extra v3 repository is missing"
-grep -Fq '[olios-local]' "$INSTALLER" || fail "Local initramfs provider repository is not configured"
 grep -Fq 'pacman -Sp --print-format' "$INSTALLER" || fail "Package resolution preflight missing"
 CACHE_CLEAR_LINE="$(grep -nF 'pacman -Scc --noconfirm' "$INSTALLER" | cut -d: -f1)"
 FORMAT_LINE="$(grep -nF 'Formatting only $TARGET as ext4.' "$INSTALLER" | cut -d: -f1)"
@@ -93,15 +92,14 @@ FORMAT_LINE="$(grep -nF 'Formatting only $TARGET as ext4.' "$INSTALLER" | cut -d
 grep -Fq 'WORK_FREE_BYTES >= 800*1024*1024' "$INSTALLER" || fail "External download storage is not preflighted"
 grep -Fq 'mkinitcpio -P' "$INSTALLER" || fail "mkinitcpio initramfs generation is not explicitly verified"
 grep -Fq 'provides = initramfs' "$INSTALLER" || fail "Local initramfs provider metadata is missing"
-if grep -Fq 'depend = mkinitcpio' "$INSTALLER"; then fail "Local initramfs provider must not introduce a redundant mkinitcpio dependency"; fi
-grep -Fq 'repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG"' "$INSTALLER" || fail "Local initramfs provider repository is not indexed"
-grep -Fq 'ln -sfn "olios-local.db.tar.gz" "$PROVIDER_REPO/olios-local.db"' "$INSTALLER" || fail "Pacman local repository database symlink is missing"
-grep -Fq 'chmod 0755 "$WORK_DIR" "$PROVIDER_REPO"' "$INSTALLER" || fail "Local pacman repository is not readable by the sandbox user"
-grep -Fq '!skip_repo { print }' "$INSTALLER" || fail "Temporary local provider repo is not removed from installed pacman.conf"
+grep -Fq 'pacman -U --noconfirm "$PROVIDER_PKG"' "$INSTALLER" || fail "Initramfs provider is not registered in the live pacman database"
+grep -Fq 'install -m 0600 "$PROVIDER_PKG" "$MNT/root/olios-initramfs-provider.pkg.tar.zst"' "$INSTALLER" || fail "Initramfs provider is not staged in the target"
+grep -Fq 'pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst' "$INSTALLER" || fail "Target initramfs provider is not installed before kernels"
+grep -Fq 'pacman -S --needed --noconfirm linux linux-headers linux-cachyos linux-cachyos-headers' "$INSTALLER" || fail "Both kernel packages are not installed after registering initramfs"
 grep -Fq 'initramfs-linux-cachyos.img' "$INSTALLER" || fail "CachyOS initramfs is not checked"
 PACKAGE_BLOCK="$(sed -n '/^PACKAGES=(/,/^)/p' "$INSTALLER")"
-if grep -q 'linux-cachyos' <<<"$PACKAGE_BLOCK"; then
-    fail "CachyOS kernel must not be installed by pacstrap before its signing key is trusted"
+if grep -Eq '(^|[[:space:]])(linux|linux-headers|linux-cachyos|linux-cachyos-headers)([[:space:]]|$)' <<<"$PACKAGE_BLOCK"; then
+    fail "Kernel packages must be installed after the initramfs provider is registered in the target"
 fi
 if grep -Eq '(^|[[:space:]])linux-firmware([[:space:]]|$)' <<<"$PACKAGE_BLOCK"; then
     fail "Unnecessary all-vendor linux-firmware meta package found"
@@ -109,13 +107,14 @@ fi
 if grep -Eq 'nvidia|vulkan-intel|xf86-video-amdgpu|broadcom-wl' <<<"$PACKAGE_BLOCK"; then
     fail "Unrelated GPU/network driver package found"
 fi
-for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'linux linux-headers mkinitcpio olios-initramfs-provider'     'telegram-desktop discord'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
+for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'mkinitcpio'     'telegram-desktop discord'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
     grep -Fq "$required_package" <<<"$PACKAGE_BLOCK" || fail "Required OliOS tool/package group missing: $required_package"
 done
 KEY_LINE="$(grep -nF 'pacman-key --lsign-key "$CACHYOS_KEY"' "$INSTALLER" | head -n1 | cut -d: -f1)"
 PACSTRAP_LINE="$(grep -nF 'pacstrap -c "$MNT"' "$INSTALLER" | cut -d: -f1)"
-KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux-cachyos' "$INSTALLER" | cut -d: -f1)"
-[[ -n "$KEY_LINE" && -n "$PACSTRAP_LINE" && -n "$KERNEL_LINE" && "$KEY_LINE" -lt "$PACSTRAP_LINE" && "$PACSTRAP_LINE" -lt "$KERNEL_LINE" ]] || fail "CachyOS key must be trusted before pacstrap and kernel installation"
+PROVIDER_TARGET_LINE="$(grep -nF 'pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst' "$INSTALLER" | cut -d: -f1)"
+KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux linux-headers linux-cachyos linux-cachyos-headers' "$INSTALLER" | cut -d: -f1)"
+[[ -n "$KEY_LINE" && -n "$PACSTRAP_LINE" && -n "$PROVIDER_TARGET_LINE" && -n "$KERNEL_LINE" && "$KEY_LINE" -lt "$PACSTRAP_LINE" && "$PACSTRAP_LINE" -lt "$PROVIDER_TARGET_LINE" && "$PROVIDER_TARGET_LINE" -lt "$KERNEL_LINE" ]] || fail "Target provider must be registered before installing either kernel"
 grep -Fq 'CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"' "$INSTALLER" || fail "Full CachyOS signing key fingerprint is not pinned"
 grep -Fq 'CACHYOS_ACTUAL_FINGERPRINT' "$INSTALLER" || fail "CachyOS signing-key fingerprint is not checked"
 grep -Fq 'pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"' "$INSTALLER" || fail "Verified CachyOS public key is not exported before formatting"
