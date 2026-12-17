@@ -10,7 +10,6 @@ TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
 EXPECTED_USER="oliray"
 EXPECTED_TIMEZONE="Europe/Moscow"
-REFIND_GLASSY_REV="dcf38ccca2d4503dcd632549347e5a1ecdf8c100"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
 THORIUM_VERSION="158.0.8127.41"
@@ -264,28 +263,24 @@ ESP_DISK="/dev/$ESP_DISK_NAME"
 ESP_CHECK_DIR="$(mktemp -d /run/olios-esp-space.XXXXXX)"
 mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR" || { rmdir "$ESP_CHECK_DIR"; die "Cannot read the Windows EFI partition."; }
 ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"
-ESP_OLD_REFIND_BYTES=0
-if [[ -d "$ESP_CHECK_DIR/EFI/refind" ]]; then
-    ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"
-fi
 umount "$ESP_CHECK_DIR"
 rmdir "$ESP_CHECK_DIR"
-[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ && "$ESP_OLD_REFIND_BYTES" =~ ^[0-9]+$ ]] || die "Cannot calculate free EFI space."
-(( ESP_FREE_BYTES >= 20*1024*1024 + ESP_OLD_REFIND_BYTES )) || die "Not enough free space on the Windows EFI partition."
+[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Cannot calculate free EFI space."
+(( ESP_FREE_BYTES >= 20*1024*1024 )) || die "Not enough free space on the Windows EFI partition for GRUB."
 
 log "Preflighting the exact OliOS package set before formatting."
 CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers linux-firmware intel-ucode archlinux-keyring
-    sudo git curl wget rsync ca-certificates python desktop-file-utils
+    base base-devel linux linux-headers linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor
     kwin polkit-kde-agent
     sddm sddm-kcm dolphin dolphin-plugins ark konsole systemsettings xdg-desktop-portal xdg-desktop-portal-kde
     qt6-wayland xorg-xwayland
-    refind flatpak
+    grub breeze-grub flatpak
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
-    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
+    mesa libva libva-mesa-driver vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-libva-mesa-driver lib32-vulkan-radeon lib32-vulkan-icd-loader
     xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
     ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd
     cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
@@ -295,6 +290,9 @@ PACKAGES=(
     quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
     imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config papirus-icon-theme adw-gtk-theme
     ydotool avahi sndio bluez bluez-utils cups fuse2
+    breeze-cursors mangohud lib32-mangohud android-tools android-udev
+    platformio-core platformio-core-udev esptool arduino-cli avrdude openocd
+    usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
 )
 ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
 pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
@@ -308,13 +306,12 @@ pacman -Sw --noconfirm -- "${ALL_PACKAGES[@]}" \
     || die "A target package or dependency could not be downloaded/verified. No partition has been formatted."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
-THEME_STAGE="$WORK_DIR/rEFInd-glassy"
-mkdir -p "$THEME_STAGE"
-log "Downloading the pinned rEFInd Glassy theme before formatting."
-curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz" \
-    || die "Could not download rEFInd Glassy. No disk has been modified."
-tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
-[[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "The pinned Glassy archive has an unexpected layout."
+log "Checking the prefetched GRUB and Breeze theme packages before formatting."
+GRUB_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+BREEZE_GRUB_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'breeze-grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+[[ -n "$GRUB_PACKAGE" && -n "$BREEZE_GRUB_PACKAGE" ]] || die "GRUB or the Breeze GRUB theme was not downloaded."
+bsdtar -tf "$GRUB_PACKAGE" | grep -Fxq 'usr/bin/grub-install' || die "The GRUB package is incomplete."
+bsdtar -tf "$BREEZE_GRUB_PACKAGE" | grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' || die "The Breeze GRUB theme package is incomplete."
 
 log "Downloading the pinned Thorium AVX2 AppImage before formatting."
 THORIUM_STAGE="$WORK_DIR/Thorium.AppImage"
@@ -324,21 +321,6 @@ THORIUM_ACTUAL_SHA256="$(sha256sum "$THORIUM_STAGE" | awk '{print $1}')"
 [[ "$(od -An -t x1 -N4 "$THORIUM_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] || die "Thorium download is not an ELF AppImage."
 chmod 0755 "$THORIUM_STAGE"
 
-log "Downloading rEFInd and verifying its ext4 EFI driver before formatting."
-REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-[[ -n "$REFIND_PACKAGE" ]] || die "The rEFInd package was not downloaded."
-REFIND_STAGE="$WORK_DIR/refind-package"
-mkdir -p "$REFIND_STAGE"
-bsdtar -xf "$REFIND_PACKAGE" -C "$REFIND_STAGE" || die "Could not inspect the rEFInd package."
-REFIND_STAGE_SOURCE="$REFIND_STAGE/usr/share/refind"
-for required in refind_x64.efi refind.conf-sample drivers_x64/ext4_x64.efi icons fonts; do
-    [[ -e "$REFIND_STAGE_SOURCE/$required" ]] || die "rEFInd package is missing $required."
-done
-REFIND_NEW_BYTES="$(du -sb "$REFIND_STAGE_SOURCE/refind_x64.efi" "$REFIND_STAGE_SOURCE/refind.conf-sample" "$REFIND_STAGE_SOURCE/drivers_x64/ext4_x64.efi" "$REFIND_STAGE_SOURCE/icons" "$REFIND_STAGE_SOURCE/fonts" | awk '{sum += $1} END {print sum}')"
-THEME_BYTES="$(du -sb "$THEME_STAGE" | awk '{print $1}')"
-[[ "$REFIND_NEW_BYTES" =~ ^[0-9]+$ && "$THEME_BYTES" =~ ^[0-9]+$ ]] || die "Could not estimate rEFInd EFI space usage."
-ESP_REQUIRED_BYTES=$((ESP_OLD_REFIND_BYTES + REFIND_NEW_BYTES + THEME_BYTES + 8*1024*1024))
-(( ESP_FREE_BYTES >= ESP_REQUIRED_BYTES )) || die "Not enough free space on the Windows EFI partition for the rEFInd backup and Glassy theme."
 COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
 curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
     || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
@@ -348,7 +330,7 @@ log "Hardware profile verified."
 printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s\n' "$ESP" "$ESP_DISK"
-printf '  Root FS     : ext4\n'
+printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
 printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
 printf '  Disk table  : will not be modified\n'
 printf '  Windows EFI : will not be formatted\n'
@@ -403,6 +385,8 @@ install -m 0600 "$CACHYOS_KEY_EXPORT" "$MNT/root/olios-cachyos-key.asc"
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
 [[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
+ESP_UUID="$(blkid -s UUID -o value "$ESP")"
+[[ -n "$ESP_UUID" ]] || die "Could not read the Windows EFI UUID."
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
 
@@ -418,12 +402,13 @@ INITIAL_PASSWORD_HASH="$(printf '%s' "$INITIAL_PASSWORD" | openssl passwd -6 -st
 [[ "$INITIAL_PASSWORD_HASH" == '$6$'* ]] || die "Could not generate the initial password hash."
 
 log "Configuring locale, accounts, Wayland session and essential services."
-arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" "$INITIAL_PASSWORD_HASH" "$SESSION_ID" <<'CHROOT'
+arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" "$INITIAL_PASSWORD_HASH" "$SESSION_ID" "$ESP_UUID" <<'CHROOT'
 set -Eeuo pipefail
 USERNAME="$1"
 TIMEZONE="$2"
 PASSWORD_HASH="$3"
 SESSION_ID="$4"
+ESP_UUID="$5"
 
 ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 hwclock --systohc
@@ -497,6 +482,58 @@ User=$USERNAME
 Session=$SESSION_ID
 Relogin=false
 EOF
+cat > /etc/sddm.conf.d/20-olios-cursor.conf <<'SDDM'
+[Theme]
+CursorTheme=breeze-dark
+CursorSize=24
+SDDM
+
+# GRUB uses the shared Windows ESP without formatting it or replacing Microsoft files.
+set_grub_default() {
+    local key="$1" value="$2"
+    if grep -q "^$key=" /etc/default/grub; then
+        sed -i "/^$key=/c\\$key=$value" /etc/default/grub
+    else
+        printf '%s=%s\n' "$key" "$value" >> /etc/default/grub
+    fi
+}
+set_grub_default GRUB_DEFAULT '"0"'
+set_grub_default GRUB_TIMEOUT '8'
+set_grub_default GRUB_TIMEOUT_STYLE 'menu'
+set_grub_default GRUB_DISTRIBUTOR '"OliOS"'
+set_grub_default GRUB_GFXMODE 'auto'
+set_grub_default GRUB_GFXPAYLOAD_LINUX 'keep'
+set_grub_default GRUB_THEME '"/usr/share/grub/themes/breeze/theme.txt"'
+set_grub_default GRUB_DISABLE_OS_PROBER 'true'
+set_grub_default GRUB_PRELOAD_MODULES '"part_gpt fat"'
+
+cat >> /etc/grub.d/40_custom <<EOF
+
+menuentry 'Windows Boot Manager' --class windows --class os {
+    insmod part_gpt
+    insmod fat
+    search --no-floppy --fs-uuid --set=root $ESP_UUID
+    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+EOF
+
+if [[ -L /efi/EFI/OliOS ]]; then
+    echo "EFI/OliOS is a symlink; refusing to write through it." >&2
+    exit 1
+fi
+if [[ -e /efi/EFI/OliOS && ! -d /efi/EFI/OliOS ]]; then
+    echo "EFI/OliOS exists but is not a directory." >&2
+    exit 1
+fi
+if [[ -d /efi/EFI/OliOS ]]; then
+    cp -a /efi/EFI/OliOS "/efi/EFI/OliOS-backup-$(date +%Y%m%d-%H%M%S)"
+fi
+
+grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --recheck
+grub-mkconfig -o /boot/grub/grub.cfg
+grep -Fq 'Windows Boot Manager' /boot/grub/grub.cfg
+grep -Fq 'linux-cachyos' /boot/grub/grub.cfg
+grep -Fq 'vmlinuz-linux' /boot/grub/grub.cfg
 
 # No ZRAM, passwordless sudo, empty account password, or unrelated hardware drivers.
 CHROOT
@@ -525,77 +562,38 @@ if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -u nullglob
 fi
 
-ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
-[[ -n "$ROOT_UUID" ]] || die "Could not read the ext4 root UUID."
-cat > "$MNT/boot/refind_linux.conf" <<BOOTCONFIG
-# rEFInd replaces %v with the version string of each discovered kernel.
-"OliOS" "root=UUID=$ROOT_UUID rw initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img"
-"OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=boot\intel-ucode.img initrd=boot\initramfs-%v-fallback.img"
-BOOTCONFIG
-log "Installing rEFInd Glassy to the existing Windows EFI partition."
-REFIND_SOURCE="$MNT/usr/share/refind"
-REFIND_DIR="$ESP_MNT/EFI/refind"
-[[ -f "$REFIND_SOURCE/refind_x64.efi" ]] || die "rEFInd EFI binary was not installed."
-EXT4_DRIVER="$(find "$REFIND_SOURCE/drivers_x64" -maxdepth 1 -type f -iname 'ext4_x64.efi' -print -quit 2>/dev/null || true)"
-[[ -n "$EXT4_DRIVER" ]] || die "rEFInd ext4 driver is missing."
-if [[ -L "$REFIND_DIR" ]]; then
-    die "EFI/refind is a symbolic link; refusing to write through it."
-fi
-if [[ -e "$REFIND_DIR" && ! -d "$REFIND_DIR" ]]; then
-    die "EFI/refind exists but is not a directory."
-fi
-if [[ -d "$REFIND_DIR" ]]; then
-    BACKUP_DIR="$ESP_MNT/EFI/refind-backup-$(date +%Y%m%d-%H%M%S)"
-    cp -a "$REFIND_DIR" "$BACKUP_DIR"
-    rm -rf -- "$REFIND_DIR"
-fi
-install -d "$REFIND_DIR"
-install -m 0644 "$REFIND_SOURCE/refind_x64.efi" "$REFIND_DIR/refind_x64.efi"
-install -m 0644 "$REFIND_SOURCE/refind.conf-sample" "$REFIND_DIR/refind.conf"
-rm -rf "$REFIND_DIR/drivers_x64" "$REFIND_DIR/icons" "$REFIND_DIR/fonts"
-install -d "$REFIND_DIR/drivers_x64"
-install -m 0644 "$EXT4_DRIVER" "$REFIND_DIR/drivers_x64/ext4_x64.efi"
-for asset_dir in icons fonts; do
-    [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "rEFInd package is missing $asset_dir."
-    cp -a "$REFIND_SOURCE/$asset_dir" "$REFIND_DIR/"
-done
-THEME_DIR="$REFIND_DIR/themes/rEFInd-glassy"
-install -d "$THEME_DIR"
-cp -a "$THEME_STAGE/." "$THEME_DIR/"
+log "Installing GRUB with the Breeze theme and preserving Windows Boot Manager."
+while IFS=$'\t' read -r old_id old_label; do
+    [[ "$old_id" =~ ^[0-9A-Fa-f]{4}$ ]] || continue
+    case "${old_label,,}" in
+        *furros*|*furos*|*olios\ grub*|*olios\ grub*) efibootmgr --bootnum "$old_id" --delete-bootnum ;;
+    esac
+done < <(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+(.*)$/\1\t\2/p')
 
-set_refind_option() {
-    local key="$1" value="$2"
-    if grep -Eq "^[[:space:]]*$key[[:space:]]" "$REFIND_DIR/refind.conf"; then
-        sed -i -E "s|^[[:space:]]*$key[[:space:]].*|$key $value|" "$REFIND_DIR/refind.conf"
-    else
-        printf '\n%s %s\n' "$key" "$value" >> "$REFIND_DIR/refind.conf"
-    fi
-}
-set_refind_option timeout 8
-set_refind_option extra_kernel_version_strings 'linux-cachyos,linux'
-set_refind_option scanfor 'internal,external,optical'
-set_refind_option default_selection 'OliOS'
-grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf" \
-    || printf '\ninclude themes/rEFInd-glassy/theme.conf\n' >> "$REFIND_DIR/refind.conf"
-
+GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS$/\1/p' | tail -n1)"
+if [[ ! "$GRUB_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]]; then
+    efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --loader '\EFI\OliOS\grubx64.efi' --label 'OliOS'
+    GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS$/\1/p' | tail -n1)"
+fi
+[[ "$GRUB_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Could not identify the new OliOS GRUB UEFI entry."
 log "Removing stale FurrOS/OliOS entries only; all unrelated UEFI entries are preserved."
 while IFS=$'\t' read -r old_id old_label; do
     [[ "$old_id" =~ ^[0-9A-Fa-f]{4}$ ]] || continue
     case "${old_label,,}" in
-        *furros*|*furos*|*olios\ refind*) efibootmgr --bootnum "$old_id" --delete-bootnum ;;
+        *furros*|*furos*|*olios\ grub*) efibootmgr --bootnum "$old_id" --delete-bootnum ;;
     esac
 done < <(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+(.*)$/\1\t\2/p')
 
 log "Creating an OliOS UEFI entry while preserving every unrelated entry."
-efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd'
-NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*? OliOS rEFInd$/\1/p' | tail -n1)"
+efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --loader '\EFI\grub\grub_x64.efi' --label 'OliOS GRUB'
+NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*? OliOS GRUB$/\1/p' | tail -n1)"
 [[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Could not identify the new OliOS UEFI entry."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
 [[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
-NEW_BOOT_ORDER="$NEW_BOOT_ID"
+NEW_BOOT_ORDER="$GRUB_BOOT_ID"
 IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
 for entry in "${ORDER_ENTRIES[@]}"; do
-    [[ -n "$entry" && "${entry^^}" != "${NEW_BOOT_ID^^}" ]] || continue
+    [[ -n "$entry" && "${entry^^}" != "${GRUB_BOOT_ID^^}" ]] || continue
     NEW_BOOT_ORDER+=",$entry"
 done
 efibootmgr --bootorder "$NEW_BOOT_ORDER"
@@ -620,7 +618,7 @@ TARGET_MOUNTED_BY_SCRIPT=0
 sync
 
 ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : rEFInd Glassy\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$THORIUM_VERSION"
+printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$THORIUM_VERSION"
 printf '\n[OliOS] Rebooting into OliOS.\n'
 sync
 reboot
