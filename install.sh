@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.2.0 — private hardware profile
+# OliOS installer 0.2.2 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.2.1"
+OLIOS_VERSION="0.2.2"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -61,7 +61,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.2.1 installer
+OliOS 0.2.2 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode:
   curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
@@ -269,10 +269,19 @@ ESP_DISK="/dev/$ESP_DISK_NAME"
 ESP_CHECK_DIR="$(mktemp -d /run/olios-esp-space.XXXXXX)"
 mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR" || { rmdir "$ESP_CHECK_DIR"; die "Cannot read the Windows EFI partition."; }
 ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"
+ESP_OLIOS_RECLAIM_BYTES=0
+for old_path in "$ESP_CHECK_DIR/EFI/OliOS" "$ESP_CHECK_DIR"/EFI/OliOS-backup-*; do
+    [[ -d "$old_path" && ! -L "$old_path" ]] || continue
+    old_bytes="$(du -sb -- "$old_path" | awk '{print $1}')"
+    [[ "$old_bytes" =~ ^[0-9]+$ ]] || { umount "$ESP_CHECK_DIR"; rmdir "$ESP_CHECK_DIR"; die "Cannot measure stale OliOS EFI files."; }
+    ESP_OLIOS_RECLAIM_BYTES=$((ESP_OLIOS_RECLAIM_BYTES + old_bytes))
+done
 umount "$ESP_CHECK_DIR"
 rmdir "$ESP_CHECK_DIR"
 [[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Cannot calculate free EFI space."
-(( ESP_FREE_BYTES >= 20*1024*1024 )) || die "Not enough free space on the Windows EFI partition for GRUB."
+ESP_PROJECTED_FREE_BYTES=$((ESP_FREE_BYTES + ESP_OLIOS_RECLAIM_BYTES))
+(( ESP_PROJECTED_FREE_BYTES >= 72*1024*1024 )) \
+    || die "Windows EFI has less than 72 MiB available even after stale OliOS EFI files are removed. No partition has been formatted."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 log "Downloading and verifying Happ and Arduino IDE before formatting."
@@ -586,16 +595,36 @@ menuentry 'Windows Boot Manager' --class windows --class os {
 EOF
 
 if [[ -L /efi/EFI/OliOS ]]; then
-    echo "EFI/OliOS is a symlink; refusing to write through it." >&2
+    echo "EFI/OliOS is a symlink; refusing to remove or write through it." >&2
     exit 1
 fi
 if [[ -e /efi/EFI/OliOS && ! -d /efi/EFI/OliOS ]]; then
     echo "EFI/OliOS exists but is not a directory." >&2
     exit 1
 fi
-if [[ -d /efi/EFI/OliOS ]]; then
-    cp -a /efi/EFI/OliOS "/efi/EFI/OliOS-backup-$(date +%Y%m%d-%H%M%S)"
-fi
+
+# The previous installer duplicated the old OliOS payload on the tiny Windows
+# ESP before writing GRUB. Remove only OliOS-owned paths; never touch Microsoft
+# or any other vendor directory. The old Linux root is intentionally reformatted.
+echo "Removing stale OliOS-only EFI files to make room for the fresh GRUB install."
+rm -rf -- /efi/EFI/OliOS
+shopt -s nullglob
+OLD_OLIOS_EFI_BACKUPS=(/efi/EFI/OliOS-backup-*)
+for old_backup in "${OLD_OLIOS_EFI_BACKUPS[@]}"; do
+    [[ -d "$old_backup" && ! -L "$old_backup" ]] || {
+        echo "Unexpected non-directory OliOS EFI backup: $old_backup" >&2
+        exit 1
+    }
+    rm -rf -- "$old_backup"
+done
+shopt -u nullglob
+
+ESP_FREE_AFTER_CLEANUP="$(df -PB1 /efi | awk 'END {print $4}')"
+[[ "$ESP_FREE_AFTER_CLEANUP" =~ ^[0-9]+$ ]] || { echo "Cannot measure free EFI space after cleanup." >&2; exit 1; }
+(( ESP_FREE_AFTER_CLEANUP >= 64*1024*1024 )) || {
+    echo "Less than 64 MiB remains on the Windows EFI partition after removing old OliOS files." >&2
+    exit 1
+}
 
 # Remove obsolete Linux boot entries before installing a fresh GRUB entry.
 while IFS=$'\t' read -r old_id old_label; do
@@ -607,7 +636,7 @@ while IFS=$'\t' read -r old_id old_label; do
     esac
 done < <(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+(.*)$/\1\t\2/p')
 
-grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --recheck
+grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck
 grub-mkconfig -o /boot/grub/grub.cfg
 grep -Fq 'Windows Boot Manager' /boot/grub/grub.cfg
 grep -Fq 'linux-cachyos' /boot/grub/grub.cfg
