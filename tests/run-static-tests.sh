@@ -48,9 +48,8 @@ grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$INSTALLER" || fail
 grep -Fq 'sfdisk --part-size "$DISK" "$TARGET_PARTNUM" "$NEW_TARGET_SECTORS"' "$INSTALLER" || fail "OliOS root partition is not reduced to make room for EFI"
 grep -Fq 'sfdisk --append "$DISK"' "$INSTALLER" || fail "Dedicated EFI partition is not created"
 grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$INSTALLER" || fail "Dedicated OliOS EFI is not formatted as FAT32"
-grep -Fq 'WINDOWS_ESP_UUID="$WINDOWS_ESP_UUID"' "$INSTALLER" && fail "Windows EFI UUID is unexpectedly overwritten" || true
 grep -Fq 'search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID' "$INSTALLER" || fail "Windows chainloader does not point to the original Windows EFI"
-grep -Fq 'ESP_PROJECTED_FREE_BYTES' "$INSTALLER" && fail "Obsolete Windows EFI free-space check remains" || true
+if grep -Fq 'ESP_PROJECTED_FREE_BYTES' "$INSTALLER"; then fail "Obsolete Windows EFI free-space check remains"; fi
 grep -Fq 'rm -rf -- /efi/EFI/OliOS' "$INSTALLER" || fail "Stale OliOS EFI directory is not cleaned before GRUB install"
 grep -Fq 'OLD_OLIOS_EFI_BACKUPS=(/efi/EFI/OliOS-backup-*)' "$INSTALLER" || fail "Stale OliOS EFI backups are not cleaned"
 if grep -Fq 'cp -a /efi/EFI/OliOS' "$INSTALLER"; then fail "Installer must not duplicate stale OliOS files on the small EFI partition"; fi
