@@ -11,7 +11,7 @@
 
 ## Boot and account
 
-The existing EFI filesystem is mounted at `/efi` and is never formatted. A backup of any existing `EFI/refind` directory is retained before replacing it. The installer removes only boot entry labels matching the old FurrOS/OliOS names, creates an `OliOS rEFInd` entry and puts that entry first while retaining all unrelated entries.
+The existing Windows EFI filesystem is mounted at `/efi` and is never formatted. GRUB installs to `EFI/OliOS`; a backup is made if that directory already exists. The installer removes stale FurrOS and old OliOS Linux entries before GRUB creates a fresh `OliOS` UEFI entry, then moves that entry to the front while retaining Windows Boot Manager and other unrelated entries. GRUB contains an explicit Windows chainloader menu entry.
 
 The new account gets a random password stored in its home directory with mode `0600`; SDDM autologin is enabled, while wheel `sudo` still requires the password. ZRAM and passwordless sudo are deliberately absent.
 
@@ -21,6 +21,9 @@ The new account gets a random password stored in its home directory with mode `0
 - Caelestia KDE is cloned at release tag `v2.8.0` and verified against pinned commit `f2c96d603adc5edd20a993570bbae74d614b5655` and configured on first Plasma Wayland login. Its wallpaper pack, KDE settings, lock-screen greeter, KWin integration, on-screen keyboard (`ydotool`/`uinput`) and Quick Share support (Avahi) are set up without the upstream AUR installer or a Hyprland session. The explicit tag fetch enables the upstream installer to use its compatible, checksum-checked release prebuilt when available; a source-build fallback is capped at two jobs.
 - Bottles uses the previously tested OliOS integration archive with its SHA-256 verification. Flathub and Bottles are installed by a retrying systemd service after first boot, when network and system D-Bus are available; Flatpak's system helper is not invoked inside `arch-chroot`.
 - Thorium M158.0.8127.41 is installed from collaborator `gz83`'s AVX2 AppImage release, not the notification-only tag in the primary `Alex313031/thorium` repository. The GitHub release asset SHA-256 is pinned as `370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615`; this is explicitly a beta build. `fuse2` is installed for the AppImage runtime.
+- Hardware drivers are limited to the RX 570 AMDGPU firmware, onboard Realtek firmware and Intel microcode. The kernel provides standard USB HID, Bluetooth, HDA audio and display support; generic mice/keyboards/gamepads do not need separate vendor driver packs.
+- Development tools include Python from Arch's rolling `python` package plus pip/pipx/virtualenv, Android Platform Tools, PlatformIO with ESP32 udev rules, esptool, Arduino CLI, AVRDUDE, OpenOCD and serial/USB diagnostics. ESP32 platform toolchains are downloaded by PlatformIO when a project needs them.
+- Breeze Dark cursors are configured for SDDM, Plasma and GTK. Fastfetch and MangoHud (including its 32-bit library) are preinstalled.
 - `paru-bin` is built from a PKGBUILD matching the Arch AUR recipe for version 2.2.1, with the published x86_64 SHA-256. No additional AUR applications are installed.
 
 ## Verification status
