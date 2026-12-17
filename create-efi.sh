@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OliOS standalone EFI partition creator 0.1.0
+# OliOS standalone EFI partition creator 0.1.1
 # Run from the official Arch ISO as root. This script only prepares nvme0n1p3.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
@@ -13,7 +13,7 @@ SECTOR_SIZE=512
 ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))
 ALIGN_SECTORS=$((1024 * 1024 / SECTOR_SIZE))
 
-printf '\nOliOS EFI partition creator 0.1.0\n'
+printf '\nOliOS EFI partition creator 0.1.1\n'
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 ok()  { printf '[OK] %s\n' "$*"; }
 log() { printf '[OliOS EFI] %s\n' "$*"; }
@@ -40,10 +40,11 @@ is_mounted "$GAMES_PART" && die "p1 is mounted. Unmount it before continuing."
 
 PART_DUMP="$(sfdisk --dump "$DISK")" || die "Cannot read GPT."
 PART_COUNT="$(grep -Ec "^$DISK"'p[0-9]+[[:space:]]*:' <<<"$PART_DUMP" || true)"
-ROOT_LINE="$(grep -F "$ROOT_PART :" <<<"$PART_DUMP" || true)"
-[[ -n "$ROOT_LINE" ]] || die "Cannot find p2 in the partition table."
-read -r ROOT_START ROOT_SIZE < <(sed -E 's/.*start=[[:space:]]*([0-9]+),[[:space:]]*size=[[:space:]]*([0-9]+).*/\1 \2/' <<<"$ROOT_LINE")
-[[ "$ROOT_START" =~ ^[0-9]+$ && "$ROOT_SIZE" =~ ^[0-9]+$ ]] || die "Cannot read p2 geometry."
+# Read p2 geometry directly from the kernel; do not parse sfdisk's
+# whitespace-sensitive human-readable output.
+ROOT_START="$(blockdev --getstartsector "$ROOT_PART")" || die "Cannot read p2 start sector."
+ROOT_SIZE="$(blockdev --getsz "$ROOT_PART")" || die "Cannot read p2 size."
+[[ "$ROOT_START" =~ ^[0-9]+$ && "$ROOT_SIZE" =~ ^[0-9]+$ ]] || die "Invalid p2 geometry."
 DISK_SECTORS="$(blockdev --getsz "$DISK")"
 (( $(blockdev --getss "$DISK") == SECTOR_SIZE )) || die "Unexpected logical sector size."
 
