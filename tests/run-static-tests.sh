@@ -55,7 +55,7 @@ KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux-cachyos' "$INSTALL
 pass "Fixed hardware profile and safe Arch/CachyOS installation order"
 
 grep -Fq 'initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img' "$INSTALLER" || fail "rEFInd version-specific initramfs missing"
-grep -Fq 'extra_kernel_version_strings' "$INSTALLER" || fail "rEFInd kernel suffix mapping missing"
+grep -Fq "extra_kernel_version_strings 'linux-cachyos,linux'" "$INSTALLER" || fail "rEFInd kernel suffixes must match the longer CachyOS name first"
 if grep -Eq '^"OliOS .* (CachyOS|Arch fallback)|^"OliOS —' "$INSTALLER"; then
     fail "Stale rEFInd menu commands remain after the refind_linux.conf heredoc"
 fi
@@ -78,7 +78,9 @@ grep -Fq 'MAYONNAISE_JOBS' "$COMPONENTS" || fail "Mayonnaise integration missing
 grep -Fq 'install-bottles-integration.sh' "$COMPONENTS" || fail "Bottles integration missing"
 grep -Fq 'olios-firstboot-flatpak.service' "$COMPONENTS" || fail "Bottles first-boot service missing"
 grep -Fq 'flatpak remote-add --if-not-exists --system flathub' "$COMPONENTS" || fail "Flathub first-boot setup missing"
+grep -Fq 'CAELESTIA_TAG="v2.8.0"' "$CAELESTIA" || fail "Caelestia release tag is not pinned"
 grep -Fq 'f2c96d603adc5edd20a993570bbae74d614b5655' "$CAELESTIA" || fail "Caelestia commit is not pinned"
+grep -Fq 'refs/tags/$CAELESTIA_TAG:refs/tags/$CAELESTIA_TAG' "$CAELESTIA" || fail "Caelestia release tag is not fetched explicitly"
 grep -Fq '03a-wallpapers.sh' "$CAELESTIA" || fail "Caelestia wallpaper pack not staged"
 grep -Fq 'Nice=0' "$CAELESTIA" || fail "Caelestia service priority override missing"
 grep -Fq 'scripts/06-services.sh' "$CAELESTIA" || fail "Caelestia service integration missing"
