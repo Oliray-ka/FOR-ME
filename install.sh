@@ -59,7 +59,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.4 installer
+OliOS 0.3.5 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -315,26 +315,13 @@ PACKAGES=(
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber
     mesa libva vulkan-radeon vulkan-icd-loader
     lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
-    xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
-    cmake ninja pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative
-    qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
-    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem
-    kpipewire krunner baloo networkmanager-qt pulseaudio-qt libpipewire
-    aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse
-    libsecret ksshaskpass
-    quickshell matugen
-    breeze-cursors kcmutils vulkan-headers
-    usbutils libinput xkeyboard-config alsa-utils hwdata
+    xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata breeze-cursors
 )
 
 # Do not pre-download packages into the Arch ISO overlay: it is RAM-backed and
 # can fill up long before the NVMe root partition does. pacstrap will download
 # directly into the target filesystem through a temporary bind mount below.
 
-COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
-curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
-    || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
-chmod 700 "$COMPONENT_SCRIPT"
 
 log "Hardware profile verified."
 printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
@@ -376,7 +363,7 @@ MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
 ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
 (( ESP_DEVICE_BYTES >= 512*1024*1024 )) || die "The mounted OliOS EFI device is smaller than 512 MiB."
 
-log "Installing the Arch + Plasma 6 base and both kernels."
+log "Installing the minimal Arch + KDE Plasma 6 system."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
 
 log "Verifying the GRUB package contents from the NVMe cache."
@@ -476,10 +463,6 @@ systemctl enable NetworkManager.service
 systemctl enable iwd.service
 systemctl enable systemd-timesyncd.service
 systemctl enable fstrim.timer
-systemctl enable power-profiles-daemon.service
-systemctl enable bluetooth.service
-systemctl enable cups.service
-systemctl enable avahi-daemon.service
 systemctl set-default graphical.target
 
 install -d -m 0755 /etc/sddm.conf.d
@@ -627,11 +610,6 @@ printf 'OliOS initial password: %s\n\nChange it after first login with: passwd\n
 chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
-
-log "Staging the Caelestia KDE first-login setup."
-if ! bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-    die "Could not stage the Caelestia setup script. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
-fi
 
 mkdir -p "$MNT/var/log"
 cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
