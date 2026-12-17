@@ -80,11 +80,34 @@ fi
 (( NEW_ROOT_SIZE > 0 && NEW_ESP_START + ESP_SECTORS <= DISK_SECTORS - 34 )) || die "Not enough free space for the 512 MiB EFI partition."
 
 if (( RESIZE_ROOT )); then
-    log "Free space is insufficient. Shrinking only the disposable OliOS p2 partition."
+    log "Free space is insufficient. Shrinking the ext4 filesystem before its partition."
     printf '%s, %s\n' "$ROOT_START" "$NEW_ROOT_SIZE" | sfdisk --no-act --partno 2 "$DISK"
+
+    # Shrink ext4 offline first. Never move a partition boundary inward while
+    # the filesystem still extends beyond that boundary.
+    if e2fsck -f -p "$ROOT_PART"; then
+        FSCK_STATUS=0
+    else
+        FSCK_STATUS=$?
+    fi
+    (( FSCK_STATUS == 0 || FSCK_STATUS == 1 || FSCK_STATUS == 2 )) || die "ext4 consistency check failed (e2fsck status $FSCK_STATUS); partition table was not changed."
+    e2fsck -f -n "$ROOT_PART" || die "ext4 is not clean after its repair check; partition table was not changed."
+
+    NEW_ROOT_BYTES=$((NEW_ROOT_SIZE * SECTOR_SIZE))
+    NEW_ROOT_MIB=$((NEW_ROOT_BYTES / 1048576 - 16))
+    (( NEW_ROOT_MIB >= 1024 )) || die "The proposed root partition would be too small to resize safely."
+    resize2fs "$ROOT_PART" "${NEW_ROOT_MIB}M" || die "Could not shrink the ext4 filesystem; partition table was not changed."
+
+    FS_HEADER="$(dumpe2fs -h "$ROOT_PART" 2>/dev/null)" || die "Could not read the resized ext4 filesystem header."
+    FS_BLOCKS="$(awk -F: '/^Block count:/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' <<<"$FS_HEADER")"
+    FS_BLOCK_SIZE="$(awk -F: '/^Block size:/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' <<<"$FS_HEADER")"
+    [[ "$FS_BLOCKS" =~ ^[0-9]+$ && "$FS_BLOCK_SIZE" =~ ^[0-9]+$ ]] || die "Could not verify the resized ext4 filesystem."
+    (( FS_BLOCKS * FS_BLOCK_SIZE <= NEW_ROOT_BYTES )) || die "Resized ext4 filesystem still exceeds the planned root partition."
+
     printf '%s, %s\n' "$ROOT_START" "$NEW_ROOT_SIZE" | sfdisk --partno 2 "$DISK"
     partx -u "$DISK"
     udevadm settle
+    [[ "$(blockdev --getsz "$ROOT_PART")" == "$NEW_ROOT_SIZE" ]] || die "Kernel did not accept the new p2 size."
 else
     log "There is already enough unallocated space after p2; no shrink needed."
 fi
