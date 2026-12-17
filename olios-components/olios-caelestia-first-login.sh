@@ -57,12 +57,31 @@ export INSTALL_VSCODE=false INSTALL_ZED=false
 export INSTALL_SPICETIFY=false INSTALL_DISCORD=false INSTALL_TODOIST=false
 export INSTALL_FIREFOX_THEME=false
 
+# Install the optional Caelestia CAVA SDK through the upstream release verifier.
+# Its GitHub release digest is resolved at download time; unverified archives are refused.
+source "$BUNDLE_DIR/scripts/lib/privileges.sh"
+source "$BUNDLE_DIR/scripts/lib/toolchain.sh"
+if ! cava_sdk_installed; then
+    log "Installing the verified CAVA SDK for the Caelestia audio visualizer."
+    if install_cava_sdk arch; then
+        log "CAVA SDK installed and verified."
+    else
+        log "CAVA SDK unavailable; Caelestia will build without the optional audio visualizer provider."
+    fi
+fi
+
 log "Deploying the upstream KDE configuration and building the Caelestia shell (two jobs max)."
 bash "$BUNDLE_DIR/scripts/02a-submodules.sh"
 bash "$BUNDLE_DIR/scripts/03-deploy-configs.sh"
 bash "$BUNDLE_DIR/scripts/03a-wallpapers.sh"
 bash "$BUNDLE_DIR/scripts/04-deploy-kde.sh"
 bash "$BUNDLE_DIR/scripts/08-build-shell.sh"
+# Services include ydotool/uinput and Quick Share (Avahi/firewall). These are
+# best-effort system integrations; they must not prevent the desktop shell starting.
+if ! bash "$BUNDLE_DIR/scripts/06-services.sh"; then
+    log "Some optional input or Quick Share services could not be configured. See the log above."
+    notify "Caelestia opened with optional input/Quick Share services unavailable."
+fi
 bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
 bash "$BUNDLE_DIR/scripts/10-autostart.sh"
 
