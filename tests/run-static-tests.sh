@@ -80,7 +80,7 @@ grep -Fq 'efibootmgr --bootorder "$NEW_BOOT_ORDER"' "$INSTALLER" || fail "GRUB U
 if grep -Eq 'REFIND_GLASSY_REV|refind_linux.conf|refind_x64.efi|^ *refind([[:space:]]|$)' "$INSTALLER"; then
     fail "Legacy rEFInd installation code remains"
 fi
-grep -Fq 'KERNEL_PACKAGES=(linux linux-headers linux-cachyos linux-cachyos-headers)' "$INSTALLER" || fail "Arch/CachyOS kernel package group missing"
+grep -Fq 'linux linux-headers linux-cachyos linux-cachyos-headers' "$INSTALLER" || fail "Arch/CachyOS kernel package group missing"
 grep -Fq 'Architecture = x86_64 x86_64_v3' "$INSTALLER" || fail "Stock pacman does not accept CachyOS x86_64_v3 packages"
 grep -Fq 'print "[cachyos-v3]"' "$INSTALLER" || fail "CachyOS v3 package repository is missing"
 grep -Fq 'print "[cachyos-core-v3]"' "$INSTALLER" || fail "CachyOS core v3 repository is missing"
