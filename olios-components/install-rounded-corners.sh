@@ -41,7 +41,7 @@ build_effect() {
     return 0
 }
 
-case "\${1:-install}" in
+case "${1:-install}" in
     --build-only)
         build_effect || die "The initial Rounded Corners build failed."
         ;;
@@ -61,8 +61,8 @@ case "\${1:-install}" in
         fi
         ;;
     install)
-        TARGET_ROOT="\${2:-/mnt}"
-        USERNAME="\${3:-oliray}"
+        TARGET_ROOT="${2:-/mnt}"
+        USERNAME="${3:-oliray}"
         [[ "$EUID" -eq 0 ]] || die "Run this installer as root."
         [[ -d "$TARGET_ROOT/etc" && -d "$TARGET_ROOT/usr" ]] || die "Target root is not an installed OliOS system."
         command -v arch-chroot >/dev/null 2>&1 || die "arch-chroot is required."
@@ -121,6 +121,6 @@ UNIT
         log "Installed the conditional one-shot KWin-upgrade rebuild hook; no resident watcher."
         ;;
     *)
-        die "Unknown mode: \${1:-}"
+        die "Unknown mode: ${1:-}"
         ;;
 esac
