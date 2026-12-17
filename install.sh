@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.13 — private hardware profile
+# OliOS installer 0.3.14 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.13"
+OLIOS_VERSION="0.3.14"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -71,7 +71,7 @@ trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.12 installer
+OliOS 0.3.14 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -132,25 +132,12 @@ done
 curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://archlinux.org/ >/dev/null \
     || die "Cannot reach archlinux.org. Check the live environment's network and clock."
 
-# Arch ISO's writable cowspace is RAM-backed. Its default size is too small for
-# live pacman operations. A 4 GiB tmpfs limit is virtual: RAM is consumed only as
-# files are written, and this does not resize or format any disk partition.
-COWSPACE="/run/archiso/cowspace"
-if mountpoint -q "$COWSPACE"; then
-    log "Expanding the Arch ISO RAM overlay to 4 GiB for live package operations."
-    mount -o remount,size=4G "$COWSPACE" || die "Could not remount Arch ISO cowspace at 4 GiB."
-    COWSPACE_REPORT="$(df -h "$COWSPACE" | tail -n1)"
-    COWSPACE_AVAILABLE="$(df -B1 --output=avail "$COWSPACE" | tail -n1 | tr -d '[:space:]')"
-    [[ "$COWSPACE_AVAILABLE" =~ ^[0-9]+$ ]] || die "Could not measure Arch ISO cowspace after resizing. df: $COWSPACE_REPORT"
-    (( COWSPACE_AVAILABLE >= 512*1024*1024 )) || die "Arch ISO cowspace has less than 512 MiB free after 4 GiB remount (available: $COWSPACE_REPORT)."
-    ok "Arch ISO cowspace resized; available space: $COWSPACE_REPORT"
-else
-    die "Arch ISO cowspace mount was not found at $COWSPACE; refusing to run pacman with an undersized live overlay."
-fi
-
-log "Updating the live package database and installing preflight tools."
-pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs curl git rsync gawk libarchive arch-install-scripts util-linux coreutils openssl
-
+# Do not run a full live-ISO upgrade: Arch ISO's writable overlay is RAM-backed,
+# and -Syu needlessly fills it by replacing the entire live system. Refresh the
+# package databases and install only missing preflight tools. Main OliOS packages
+# are downloaded later by pacstrap into the NVMe-backed pacman cache.
+log "Refreshing package databases and installing only missing preflight tools."
+pacman -Sy --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs curl git rsync gawk libarchive arch-install-scripts util-linux coreutils openssl
 # Enable multilib only in the live environment; it is copied to the installed system below.
 if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
     cat >> /etc/pacman.conf <<'MULTILIB'
