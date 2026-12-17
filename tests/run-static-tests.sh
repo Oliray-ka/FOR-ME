@@ -41,8 +41,16 @@ grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$INSTALLER" || fail "Wrong fixed roo
 grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$INSTALLER" || fail "Missing SSD model guard"
 grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
 grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target timezone"
-grep -Fq 'REFIND_GLASSY_REV=' "$INSTALLER" || fail "Pinned Glassy theme missing"
-grep -Fq 'ESP_REQUIRED_BYTES=$((ESP_OLD_REFIND_BYTES + REFIND_NEW_BYTES + THEME_BYTES + 8*1024*1024))' "$INSTALLER" || fail "Exact rEFInd EFI space preflight missing"
+grep -Fq 'grub breeze-grub flatpak' "$INSTALLER" || fail "GRUB and Breeze theme are not in the package set"
+grep -Fq 'grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --recheck' "$INSTALLER" || fail "GRUB UEFI installation is missing"
+grep -Fq 'grub-mkconfig -o /boot/grub/grub.cfg' "$INSTALLER" || fail "GRUB configuration generation is missing"
+grep -Fq 'GRUB_THEME ' "$INSTALLER" || fail "Breeze GRUB theme is not configured"
+grep -Fq 'GRUB_DISABLE_OS_PROBER ' "$INSTALLER" || fail "GRUB os-prober policy is not explicit"
+grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' "$INSTALLER" || fail "Windows Boot Manager chainloader entry is missing"
+grep -Fq 'efibootmgr --bootorder "$NEW_BOOT_ORDER"' "$INSTALLER" || fail "GRUB UEFI entry is not made the first boot option"
+if grep -Eq 'REFIND_GLASSY_REV|refind_linux.conf|refind_x64.efi|^ *refind([[:space:]]|$)' "$INSTALLER"; then
+    fail "Legacy rEFInd installation code remains"
+fi
 grep -Fq 'CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)' "$INSTALLER" || fail "Cachy kernel package set missing"
 grep -Fq '[cachyos]' "$INSTALLER" || fail "Common CachyOS repository missing"
 grep -Fq 'pacstrap -K -c "$MNT" "${PACKAGES[@]}"' "$INSTALLER" || fail "Arch-only pacstrap phase missing"
@@ -51,24 +59,25 @@ PACKAGE_BLOCK="$(sed -n '/^PACKAGES=(/,/^)/p' "$INSTALLER")"
 if grep -q 'linux-cachyos' <<<"$PACKAGE_BLOCK"; then
     fail "CachyOS kernel must not be installed by pacstrap before its signing key is trusted"
 fi
+if grep -Eq '(^|[[:space:]])linux-firmware([[:space:]]|$)' <<<"$PACKAGE_BLOCK"; then
+    fail "Unnecessary all-vendor linux-firmware meta package found"
+fi
+if grep -Eq 'nvidia|vulkan-intel|xf86-video-amdgpu|broadcom-wl' <<<"$PACKAGE_BLOCK"; then
+    fail "Unrelated GPU/network driver package found"
+fi
+for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
+    grep -Fq "$required_package" <<<"$PACKAGE_BLOCK" || fail "Required OliOS tool/package group missing: $required_package"
+done
 KEY_LINE="$(grep -nF 'pacman-key --lsign-key F3B607488DB35A47' "$INSTALLER" | tail -n1 | cut -d: -f1)"
 KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux-cachyos' "$INSTALLER" | cut -d: -f1)"
 [[ -n "$KEY_LINE" && -n "$KERNEL_LINE" && "$KEY_LINE" -lt "$KERNEL_LINE" ]] || fail "CachyOS signing key is not imported before kernel installation"
-pass "Fixed hardware profile and safe Arch/CachyOS installation order"
-
-grep -Fq 'initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img' "$INSTALLER" || fail "rEFInd version-specific initramfs missing"
-grep -Fq "extra_kernel_version_strings 'linux-cachyos,linux'" "$INSTALLER" || fail "rEFInd kernel suffixes must match the longer CachyOS name first"
-if grep -Eq '^"OliOS .* (CachyOS|Arch fallback)|^"OliOS —' "$INSTALLER"; then
-    fail "Stale rEFInd menu commands remain after the refind_linux.conf heredoc"
-fi
 grep -Fq 'pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"' "$INSTALLER" || fail "Verified CachyOS public key is not exported before formatting"
 grep -Fq 'cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"' "$INSTALLER" || fail "Synchronized repository databases are not staged in the target"
 grep -Fq 'pacman-key --import /root/olios-cachyos-key.asc' "$INSTALLER" || fail "CachyOS key is not imported from the staged local copy"
 if grep -Fq 'pacman-key --recv-keys F3B607488DB35A47' "$INSTALLER"; then fail "CachyOS keyserver must not be required after formatting"; fi
-if grep -Eq 'plasma-workspace-wallpapers|noto-fonts-cjk' "$INSTALLER"; then
-    fail "Unneeded large wallpaper/CJK packages found"
-fi
-pass "rEFInd kernel selection and trimmed package profile"
+pass "GRUB + Windows dual boot, targeted hardware firmware and developer/peripheral tools"
+
+
 
 if grep -Eq 'zram-generator|NOPASSWD|passwd[[:space:]]+-d' "$INSTALLER"; then
     fail "Forbidden ZRAM or passwordless-account configuration found"
@@ -98,6 +107,10 @@ grep -Fq 'systemctl enable cups.service' "$INSTALLER" || fail "CUPS printing ser
 grep -Fq 'install_cava_sdk arch' "$CAELESTIA" || fail "Verified CAVA SDK integration missing"
 grep -Fq 'source "$BUNDLE_DIR/scripts/lib/toolchain.sh"' "$CAELESTIA" || fail "Caelestia build toolchain not loaded"
 grep -Fq 'ydotool avahi sndio' "$INSTALLER" || fail "Caelestia input/network/audio dependencies missing"
+grep -Fq 'CursorTheme=breeze-dark' "$INSTALLER" || fail "SDDM Breeze cursor theme missing"
+grep -Fq 'cursorTheme breeze-dark' "$CAELESTIA" || fail "Plasma Breeze cursor theme missing"
+grep -Fq 'MAYO_LANGUAGE=ru' "$CAELESTIA" || fail "Russian Mayonnaise environment is not enabled"
+grep -Fq '50-olios-mayonnaise.conf' "$CAELESTIA" || fail "Russian Mayonnaise locale is not persistent"
 if grep -Eq 'ttf-rubik-vf|app2unit|skwd-wall-v2-bin|plasma6-applets-audio-visualizer' "$INSTALLER"; then
     fail "AUR-only Caelestia extras found in official Arch package preflight"
 fi
