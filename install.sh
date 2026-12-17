@@ -12,7 +12,7 @@ EXPECTED_USER="oliray"
 EXPECTED_TIMEZONE="Europe/Moscow"
 REFIND_GLASSY_REV="dcf38ccca2d4503dcd632549347e5a1ecdf8c100"
 CACHYOS_KEY="F3B607488DB35A47"
-CACHYOS_REPO="https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3"
+CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
 MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
@@ -111,7 +111,7 @@ curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://a
     || die "Cannot reach archlinux.org. Check the live environment's network and clock."
 
 log "Updating the live package database and installing preflight tools."
-pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs curl git rsync gawk libarchive
+pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs curl git rsync gawk libarchive arch-install-scripts util-linux coreutils openssl
 
 # Enable multilib only in the live environment; it is copied to the installed system below.
 if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
@@ -130,16 +130,21 @@ log "Importing the official CachyOS signing key and adding only its v3 kernel re
 pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com \
     || die "Could not retrieve the CachyOS signing key."
 pacman-key --lsign-key "$CACHYOS_KEY" || die "Could not locally sign the CachyOS key."
-if grep -Eq '^[[:space:]]*Architecture[[:space:]]*=' /etc/pacman.conf; then
-    sed -i -E 's/^[[:space:]]*Architecture[[:space:]]*=.*/Architecture = x86_64 x86_64_v3/' /etc/pacman.conf
-else
-    sed -i '/^\[options\]/a Architecture = x86_64 x86_64_v3' /etc/pacman.conf
-fi
+# Keep pacman's architecture autodetection. CachyOS publishes v3 packages
+# in dedicated repositories; its current example configuration uses Architecture = auto.
 if ! grep -q '^\[cachyos-v3\]' /etc/pacman.conf; then
     cat >> /etc/pacman.conf <<REPO
 
 [cachyos-v3]
-Server = $CACHYOS_REPO
+Server = $CACHYOS_REPO_BASE/cachyos-v3
+SigLevel = Required DatabaseOptional
+
+[cachyos-core-v3]
+Server = $CACHYOS_REPO_BASE/cachyos-core-v3
+SigLevel = Required DatabaseOptional
+
+[cachyos-extra-v3]
+Server = $CACHYOS_REPO_BASE/cachyos-extra-v3
 SigLevel = Required DatabaseOptional
 REPO
 fi
