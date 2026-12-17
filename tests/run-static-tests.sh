@@ -86,6 +86,11 @@ grep -Fq 'refs/tags/$CAELESTIA_TAG:refs/tags/$CAELESTIA_TAG' "$CAELESTIA" || fai
 grep -Fq '03a-wallpapers.sh' "$CAELESTIA" || fail "Caelestia wallpaper pack not staged"
 grep -Fq 'Nice=0' "$CAELESTIA" || fail "Caelestia service priority override missing"
 grep -Fq 'scripts/06-services.sh' "$CAELESTIA" || fail "Caelestia service integration missing"
+grep -Fq '.appearance.blur = false' "$CAELESTIA" || fail "Caelestia blur must default to off until hardware performance is verified"
+grep -Fq 'kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false' "$CAELESTIA" || fail "KWin blur must default to off"
+if grep -Fq 'AnimationDurationFactor 0' "$CAELESTIA"; then fail "Caelestia animations must not be disabled by the blur safeguard"; fi
+grep -Fq 'systemctl enable bluetooth.service' "$INSTALLER" || fail "Bluetooth service from the previous OliOS profile missing"
+grep -Fq 'systemctl enable cups.service' "$INSTALLER" || fail "CUPS printing service from the previous OliOS profile missing"
 grep -Fq 'install_cava_sdk arch' "$CAELESTIA" || fail "Verified CAVA SDK integration missing"
 grep -Fq 'source "$BUNDLE_DIR/scripts/lib/toolchain.sh"' "$CAELESTIA" || fail "Caelestia build toolchain not loaded"
 grep -Fq 'ydotool avahi sndio' "$INSTALLER" || fail "Caelestia input/network/audio dependencies missing"
