@@ -36,8 +36,8 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.12 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
-grep -Fq '# OliOS installer 0.3.12' "$ROOT/install.sh" || fail "Installer header version is stale"
+grep -q 'OliOS 0.3.13 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -Fq '# OliOS installer 0.3.13' "$ROOT/install.sh" || fail "Installer header version is stale"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
