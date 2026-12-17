@@ -589,7 +589,7 @@ CursorTheme=breeze_cursors
 CursorSize=24
 SDDM
 
-# GRUB uses the shared Windows ESP without formatting it or replacing Microsoft files.
+# GRUB installs to the new OliOS ESP; Windows is chainloaded from its untouched ESP.
 set_grub_default() {
     local key="$1" value="$2"
     if grep -q "^$key=" /etc/default/grub; then
