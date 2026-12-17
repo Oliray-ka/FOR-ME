@@ -150,6 +150,10 @@ SigLevel = Required DatabaseOptional
 [cachyos-extra-v3]
 Server = $CACHYOS_REPO_BASE/cachyos-extra-v3
 SigLevel = Required DatabaseOptional
+
+[cachyos]
+Server = https://mirror.cachyos.org/repo/x86_64/cachyos
+SigLevel = Required DatabaseOptional
 REPO
 fi
 pacman -Sy --noconfirm || die "Could not synchronize Arch and CachyOS package databases."
