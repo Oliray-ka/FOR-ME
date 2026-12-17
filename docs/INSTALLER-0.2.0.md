@@ -6,12 +6,12 @@
 2. Requires x86-64-v3 support before enabling the CachyOS v3 kernel repository.
 3. Targets only `/dev/nvme0n1p2`. Verifies ext4, 75–100 GiB, GPT, non-removable NVMe, exact SSD model `PSEJN512GA87EC0`, and the expected large NTFS sibling partition.
 4. Finds a Windows EFI partition by the GPT ESP type and `EFI/Microsoft/Boot/bootmgfw.efi`. It chooses only a unique candidate; ambiguous candidates abort.
-5. Checks free space on the EFI partition, resolves and downloads every target package and dependency (including both kernels) to the live cache, verifies the rEFInd ext4 driver, and downloads the pinned Glassy theme, Thorium M158 AVX2 AppImage, and component orchestrator. Thorium is verified against the GitHub release digest before formatting.
+5. Checks free space on the EFI partition, resolves and downloads every target package and dependency (including both kernels) to the live cache, verifies the prefetched GRUB and Breeze theme packages, and downloads the pinned Thorium M158 AVX2 AppImage and component orchestrator. Thorium is verified against the GitHub release digest before formatting.
 6. Only after these checks does it run `wipefs` and `mkfs.ext4` on the fixed target partition. `pacstrap` installs the Arch base and fallback kernel first; the CachyOS key is imported into the new system before installing the CachyOS kernel from the pre-fetched package cache.
 
 ## Boot and account
 
-The existing Windows EFI filesystem is mounted at `/efi` and is never formatted. GRUB installs to `EFI/OliOS`; a backup is made if that directory already exists. The installer removes stale FurrOS and old OliOS Linux entries before GRUB creates a fresh `OliOS` UEFI entry, then moves that entry to the front while retaining Windows Boot Manager and other unrelated entries. GRUB contains an explicit Windows chainloader menu entry.
+The existing Windows EFI filesystem is mounted at `/efi` and is never formatted. GRUB installs to `EFI/OliOS`; a backup is made if that directory already exists. The installer removes stale FurrOS and old OliOS Linux entries before GRUB creates a fresh `OliOS` UEFI entry, then moves that entry to the front while retaining Windows Boot Manager and other unrelated entries. GRUB contains an explicit Windows chainloader menu entry. Any old `EFI/refind` directory is left untouched.
 
 The new account gets a random password stored in its home directory with mode `0600`; SDDM autologin is enabled, while wheel `sudo` still requires the password. ZRAM and passwordless sudo are deliberately absent.
 
