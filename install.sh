@@ -383,13 +383,13 @@ chmod 0755 "$ARDUINO_IDE_STAGE"
 # create a tiny local metapackage that provides it and depends on mkinitcpio.
 PROVIDER_REPO="$WORK_DIR/olios-local-repo"
 PROVIDER_ROOT="$WORK_DIR/olios-provider-root"
-PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-1-any.pkg.tar.zst"
+PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-2-any.pkg.tar.zst"
 mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
 chmod 0755 "$WORK_DIR" "$PROVIDER_REPO"
 cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
 pkgname = olios-initramfs-provider
 pkgbase = olios-initramfs-provider
-pkgver = 1.0-1
+pkgver = 1.0-2
 pkgdesc = Local virtual initramfs dependency provider for OliOS kernels
 url = https://github.com/Oliray-ka/FOR-ME
 builddate = $(date +%s)
@@ -397,7 +397,6 @@ packager = OliOS
 size = 0
 arch = any
 license = custom
-depend = mkinitcpio
 provides = initramfs
 PKGINFO
 bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG" \
