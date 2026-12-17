@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.8 — private hardware profile
+# OliOS installer 0.3.9 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.8"
+OLIOS_VERSION="0.3.9"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -62,20 +62,20 @@ trap cleanup EXIT
 on_error() {
     local status=$?
     printf '\n[OliOS] Installation stopped (exit %s). Log: %s\n' "$status" "$LOG_FILE" >&2
-    printf '[OliOS] No partition other than the verified target was intentionally modified.\n' >&2
+    printf '[OliOS] The verified root partition and dedicated OliOS EFI may have been modified; games and Windows partitions are not targets.\n' >&2
     exit "$status"
 }
 trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.8 installer
+OliOS 0.3.9 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
 The system root is /dev/nvme0n1p2. The main installer does not create or resize partitions.
 Run the installer:
-  curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
+  curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
   bash /tmp/olios-install.sh
 
 Options:
@@ -404,7 +404,6 @@ pacman -U --noconfirm "$PROVIDER_PKG" \
 pacman -Qi olios-initramfs-provider | grep -Eq '^Provides[[:space:]]*:[[:space:]]*initramfs$' \
     || die "The live pacman database does not show the initramfs provider."
 
-log "Preflighting the exact OliOS package set before formatting."
 log "Preflighting the exact OliOS package set before formatting."
 KERNEL_PACKAGES=(
     linux linux-headers linux-cachyos
