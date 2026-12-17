@@ -34,15 +34,15 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.2 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.3.3 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
-grep -Fq 'Hello, Oli!' "$INSTALLER" || fail "Startup greeting is missing"
+grep -Fq 'Hello, Oliray!' "$INSTALLER" || fail "Startup greeting is missing"
 grep -Fq 'EFI mount verification failed' "$INSTALLER" || fail "Dedicated EFI mount source is not verified"
 grep -Fq 'FATAL: /efi is not mounted from the dedicated OliOS EFI UUID' "$INSTALLER" || fail "GRUB can run without verifying the dedicated EFI UUID"
 grep -Fq 'RESIZE_TARGET=0' "$INSTALLER" || fail "Installer does not reuse an existing free EFI gap"
-grep -Fq 'Using the already-free space after p2' "$INSTALLER" || fail "Installer may shrink p2 again after a partial run"
+grep -Fq 'Enough unallocated space already exists after p2; no shrink needed.' "$INSTALLER" || fail "Installer may shrink p2 again after a partial run"
 grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$INSTALLER" || fail "Wrong fixed root target"
 grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$INSTALLER" || fail "Missing SSD model guard"
 grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
