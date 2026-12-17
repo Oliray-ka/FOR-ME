@@ -280,7 +280,7 @@ PACKAGES=(
     qt6-wayland xorg-xwayland
     grub breeze-grub flatpak
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
-    mesa libva libva-mesa-driver vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-libva-mesa-driver lib32-vulkan-radeon lib32-vulkan-icd-loader
+    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
     xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
     ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd
     cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
