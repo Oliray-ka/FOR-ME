@@ -308,9 +308,18 @@ tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
 log "Downloading rEFInd and verifying its ext4 EFI driver before formatting."
 REFIND_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
 [[ -n "$REFIND_PACKAGE" ]] || die "The rEFInd package was not downloaded."
-bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' \
-    || die "The rEFInd package does not contain ext4_x64.efi."
-
+REFIND_STAGE="$WORK_DIR/refind-package"
+mkdir -p "$REFIND_STAGE"
+bsdtar -xf "$REFIND_PACKAGE" -C "$REFIND_STAGE" || die "Could not inspect the rEFInd package."
+REFIND_STAGE_SOURCE="$REFIND_STAGE/usr/share/refind"
+for required in refind_x64.efi refind.conf-sample drivers_x64/ext4_x64.efi icons fonts; do
+    [[ -e "$REFIND_STAGE_SOURCE/$required" ]] || die "rEFInd package is missing $required."
+done
+REFIND_NEW_BYTES="$(du -sb "$REFIND_STAGE_SOURCE/refind_x64.efi" "$REFIND_STAGE_SOURCE/refind.conf-sample" "$REFIND_STAGE_SOURCE/drivers_x64/ext4_x64.efi" "$REFIND_STAGE_SOURCE/icons" "$REFIND_STAGE_SOURCE/fonts" | awk '{sum += $1} END {print sum}')"
+THEME_BYTES="$(du -sb "$THEME_STAGE" | awk '{print $1}')"
+[[ "$REFIND_NEW_BYTES" =~ ^[0-9]+$ && "$THEME_BYTES" =~ ^[0-9]+$ ]] || die "Could not estimate rEFInd EFI space usage."
+ESP_REQUIRED_BYTES=$((ESP_OLD_REFIND_BYTES + REFIND_NEW_BYTES + THEME_BYTES + 8*1024*1024))
+(( ESP_FREE_BYTES >= ESP_REQUIRED_BYTES )) || die "Not enough free space on the Windows EFI partition for the rEFInd backup and Glassy theme."
 COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
 curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
     || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
