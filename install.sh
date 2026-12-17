@@ -263,33 +263,36 @@ rmdir "$ESP_CHECK_DIR"
 (( ESP_FREE_BYTES >= 20*1024*1024 + ESP_OLD_REFIND_BYTES )) || die "Not enough free space on the Windows EFI partition."
 
 log "Preflighting the exact OliOS package set before formatting."
+CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers linux-cachyos linux-cachyos-headers linux-firmware intel-ucode archlinux-keyring
+    base base-devel linux linux-headers linux-firmware intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python desktop-file-utils
     networkmanager iwd
-    plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor plasma-workspace-wallpapers
+    plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor
+    kwin polkit-kde-agent
     sddm sddm-kcm dolphin dolphin-plugins ark konsole systemsettings xdg-desktop-portal xdg-desktop-portal-kde
     qt6-wayland xorg-xwayland
     refind flatpak
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
     mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
-    xdg-utils xdg-user-dirs noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
-    ttf-jetbrains-mono-nerd ttf-material-symbols-variable
-    cmake ninja pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
+    xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
+    ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd ttf-rubik-vf
+    cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
     kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem kpipewire krunner baloo networkmanager-qt
     pulseaudio-qt libpipewire aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse libsecret ksshaskpass
     wl-clipboard cliphist wl-clip-persist inotify-tools trash-cli jq power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
     quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
-    imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config
+    imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config papirus-icon-theme adw-gtk-theme
 )
-pacman -Sp --print-format '%n' -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt \
+ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
+pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
     || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
 (( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
 
 # Resolve and download every target package and dependency while the target disk is
 # still untouched. pacstrap will reuse /var/cache/pacman/pkg after formatting.
 log "Downloading the complete package set before any destructive disk operation."
-pacman -Sw --needed --noconfirm -- "${PACKAGES[@]}" \
+pacman -Sw --needed --noconfirm -- "${ALL_PACKAGES[@]}" \
     || die "A target package or dependency could not be downloaded/verified. No partition has been formatted."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
