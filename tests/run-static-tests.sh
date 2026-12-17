@@ -81,6 +81,13 @@ grep -Fq 'flatpak remote-add --if-not-exists --system flathub' "$COMPONENTS" || 
 grep -Fq 'f2c96d603adc5edd20a993570bbae74d614b5655' "$CAELESTIA" || fail "Caelestia commit is not pinned"
 grep -Fq '03a-wallpapers.sh' "$CAELESTIA" || fail "Caelestia wallpaper pack not staged"
 grep -Fq 'Nice=0' "$CAELESTIA" || fail "Caelestia service priority override missing"
+grep -Fq 'scripts/06-services.sh' "$CAELESTIA" || fail "Caelestia service integration missing"
+grep -Fq 'install_cava_sdk arch' "$CAELESTIA" || fail "Verified CAVA SDK integration missing"
+grep -Fq 'source "$BUNDLE_DIR/scripts/lib/toolchain.sh"' "$CAELESTIA" || fail "Caelestia build toolchain not loaded"
+grep -Fq 'ydotool avahi sndio' "$INSTALLER" || fail "Caelestia input/network/audio dependencies missing"
+if grep -Eq 'ttf-rubik-vf|app2unit|skwd-wall-v2-bin|plasma6-applets-audio-visualizer' "$INSTALLER"; then
+    fail "AUR-only Caelestia extras found in official Arch package preflight"
+fi
 if grep -Fq 'CAELESTIA_FORCE_BUILD_SHELL=true' "$CAELESTIA"; then
     fail "Caelestia is forced to compile even when a compatible verified prebuilt exists"
 fi
