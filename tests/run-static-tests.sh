@@ -36,8 +36,8 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.10 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
-grep -Fq '# OliOS installer 0.3.10' "$ROOT/install.sh" || fail "Installer header version is stale"
+grep -q 'OliOS 0.3.11 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -Fq '# OliOS installer 0.3.11' "$ROOT/install.sh" || fail "Installer header version is stale"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -128,7 +128,7 @@ grep -Fq 'CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"' "$INST
 grep -Fq 'CACHYOS_ACTUAL_FINGERPRINT' "$INSTALLER" || fail "CachyOS signing-key fingerprint is not checked"
 grep -Fq 'pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"' "$INSTALLER" || fail "Verified CachyOS public key is not exported before formatting"
 grep -Fq 'cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"' "$INSTALLER" || fail "Synchronized repository databases are not staged in the target"
-grep -Fq 'pacman-key --import /root/olios-cachyos-key.asc' "$INSTALLER" || fail "CachyOS key is not imported from the staged local copy"
+grep -Fq 'pacman-key --add /root/olios-cachyos-key.asc' "$INSTALLER" || fail "CachyOS key is not imported from the staged local copy"
 if grep -Fq 'pacman-key --recv-keys F3B607488DB35A47' "$INSTALLER"; then fail "CachyOS keyserver must not be required after formatting"; fi
 pass "GRUB + Windows dual boot, targeted hardware firmware and developer/peripheral tools"
 
