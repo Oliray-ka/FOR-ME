@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OliOS standalone EFI partition creator 0.1.2
+# OliOS standalone EFI partition creator
 # Run from the official Arch ISO as root. This script only prepares nvme0n1p3.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
@@ -13,7 +13,7 @@ SECTOR_SIZE=512
 ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))
 ALIGN_SECTORS=$((1024 * 1024 / SECTOR_SIZE))
 
-printf '\nOliOS EFI partition creator 0.1.2\n'
+printf '\nHello, Oli!\n'
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 ok()  { printf '[OK] %s\n' "$*"; }
 log() { printf '[OliOS EFI] %s\n' "$*"; }
