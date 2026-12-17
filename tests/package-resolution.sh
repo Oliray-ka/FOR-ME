@@ -20,6 +20,7 @@ pacman -Syu --needed --noconfirm archlinux-keyring curl libarchive ca-certificat
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
+CACHYOS_STABLE_REPO_BASE="https://mirror.cachyos.org/repo/x86_64/cachyos"
 log "Fetching and verifying the official CachyOS signing key."
 pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com
 CACHYOS_ACTUAL_FINGERPRINT="$(gpg --homedir /etc/pacman.d/gnupg --with-colons --fingerprint "$CACHYOS_KEY" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
@@ -38,7 +39,7 @@ if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
 fi
 
 PACMAN_CONF_TMP="$(mktemp /tmp/olios-pacman-conf.XXXXXX)"
-if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
+if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" -v cachyos_stable_base="$CACHYOS_STABLE_REPO_BASE" '
     BEGIN { skip_repo = 0; inserted = 0 }
     /^\[[^]]+\]$/ {
         section = $0
@@ -58,6 +59,10 @@ if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
             print ""
             print "[cachyos-extra-v3]"
             print "Server = " cachyos_base "/cachyos-extra-v3"
+            print "SigLevel = Required DatabaseOptional"
+            print ""
+            print "[cachyos]"
+            print "Server = " cachyos_stable_base
             print "SigLevel = Required DatabaseOptional"
             print ""
             inserted = 1
@@ -95,7 +100,7 @@ if (( ${#HAPP_DEPENDENCIES[@]} )); then
     mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
 fi
 
-log "Resolving the exact package array from install.sh; dracut is the initramfs provider in current Arch."
+log "Resolving the exact package array from install.sh; CachyOS mkinitcpio is the initramfs provider."
 mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
 (( ${#PACKAGES[@]} > 0 )) || die "Could not extract PACKAGES array from install.sh."
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
@@ -109,6 +114,17 @@ if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${CACHY_PACKAGE
 fi
 (( $(wc -l < "$TEMP_DIR/package-plan.txt") > 0 )) || die "pacman returned an empty package plan."
 
+MKINITCPIO_INFO="$(pacman -Si mkinitcpio)"
+grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos
+grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos-v3$' <<<"$KERNEL_INFO" || die "linux-cachyos did not resolve from the CachyOS v3 repository."
+grep -Eq '^Architecture[[:space:]]*:[[:space:]]*x86_64_v3$' <<<"$KERNEL_INFO" || die "linux-cachyos is not the x86_64_v3 build."
+ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; mkinitcpio provides initramfs and linux-cachyos is the signed x86_64_v3 build."
+printf '\nPackage resolution passed. Nothing was installed or written to a disk.\n' <<<"$MKINITCPIO_INFO" || die "mkinitcpio did not resolve from the CachyOS stable repository."
+grep -Eq '^Provides[[:space:]]*:[[:space:]]*initramfs
+grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos-v3$' <<<"$KERNEL_INFO" || die "linux-cachyos did not resolve from the CachyOS v3 repository."
+grep -Eq '^Architecture[[:space:]]*:[[:space:]]*x86_64_v3$' <<<"$KERNEL_INFO" || die "linux-cachyos is not the x86_64_v3 build."
+ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; linux-cachyos is the signed x86_64_v3 build."
+printf '\nPackage resolution passed. Nothing was installed or written to a disk.\n' <<<"$MKINITCPIO_INFO" || die "Selected mkinitcpio package does not provide the required initramfs virtual dependency."
 KERNEL_INFO="$(pacman -Si linux-cachyos)"
 grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos-v3$' <<<"$KERNEL_INFO" || die "linux-cachyos did not resolve from the CachyOS v3 repository."
 grep -Eq '^Architecture[[:space:]]*:[[:space:]]*x86_64_v3$' <<<"$KERNEL_INFO" || die "linux-cachyos is not the x86_64_v3 build."
