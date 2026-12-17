@@ -672,10 +672,9 @@ chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
 
-log "Installing the prebuilt OliOS components and scheduling Caelestia first-login setup."
-if ! OLIOS_INSTALL_MAYONNAISE=1 MAYONNAISE_JOBS=2 OLIOS_INSTALL_BOTTLES=1 \
-    bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-    die "A required desktop component failed. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
+log "Staging the Caelestia KDE first-login setup."
+if ! bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
+    die "Could not stage the Caelestia setup script. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
 fi
 
 mkdir -p "$MNT/var/log"
