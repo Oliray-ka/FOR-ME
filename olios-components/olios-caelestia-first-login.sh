@@ -105,7 +105,7 @@ for gtk_version in 3.0 4.0; do
     kwriteconfig6 --file "$gtk_settings" --group Settings --key gtk-cursor-theme-size 24
 done
 install -d -m 0755 "$HOME/.config/environment.d"
-printf 'MAYO_LANGUAGE=ru\\n' > "$HOME/.config/environment.d/50-olios-mayonnaise.conf"
+printf 'MAYO_LANGUAGE=ru\n' > "$HOME/.config/environment.d/50-olios-mayonnaise.conf"
 export MAYO_LANGUAGE=ru
 systemctl --user import-environment MAYO_LANGUAGE || true
 dbus-update-activation-environment --systemd MAYO_LANGUAGE 2>/dev/null || true
