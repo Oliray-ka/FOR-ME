@@ -27,6 +27,7 @@ LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
 CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-$.asc"
 TARGET_MOUNTED_BY_SCRIPT=0
+CACHE_BIND_MOUNTED=0
 DRY_RUN=0
 
 printf "\nHello, Oliray!\nOliOS installer v%s\n\n" "$OLIOS_VERSION"
@@ -38,6 +39,10 @@ die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 
 cleanup() {
     local status=$?
+    if (( CACHE_BIND_MOUNTED )) && mountpoint -q /var/cache/pacman/pkg; then
+        umount /var/cache/pacman/pkg || true
+        CACHE_BIND_MOUNTED=0
+    fi
     if (( TARGET_MOUNTED_BY_SCRIPT )); then
         if mountpoint -q "$MNT"; then
             mkdir -p "$MNT/var/log" 2>/dev/null || true
@@ -357,20 +362,9 @@ pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan
     || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
 (( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
 
-# Resolve and download every target package and dependency while the target disk is
-# still untouched. pacstrap will reuse /var/cache/pacman/pkg after formatting.
-log "Downloading the complete package set before any destructive disk operation."
-pacman -Sw --noconfirm -- "${ALL_PACKAGES[@]}" \
-    || die "A target package or dependency could not be downloaded/verified. No partition has been formatted."
-
-log "Checking the prefetched GRUB and Breeze theme packages before formatting."
-GRUB_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-BREEZE_GRUB_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'breeze-grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-[[ -n "$GRUB_PACKAGE" && -n "$BREEZE_GRUB_PACKAGE" ]] || die "GRUB or the Breeze GRUB theme was not downloaded."
-bsdtar -tf "$GRUB_PACKAGE" > "$WORK_DIR/grub-package-files.txt" || die "Could not inspect the GRUB package archive."
-bsdtar -tf "$BREEZE_GRUB_PACKAGE" > "$WORK_DIR/breeze-grub-package-files.txt" || die "Could not inspect the Breeze GRUB package archive."
-grep -Fxq 'usr/bin/grub-install' "$WORK_DIR/grub-package-files.txt" || die "The GRUB package is incomplete."
-grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' "$WORK_DIR/breeze-grub-package-files.txt" || die "The Breeze GRUB theme package is incomplete."
+# Do not pre-download packages into the Arch ISO overlay: it is RAM-backed and
+# can fill up long before the NVMe root partition does. pacstrap will download
+# directly into the target filesystem through a temporary bind mount below.
 
 log "Downloading the pinned Thorium AVX2 AppImage before formatting."
 THORIUM_STAGE="$WORK_DIR/Thorium.AppImage"
@@ -411,6 +405,11 @@ mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file 
 mkdir -p "$MNT" "$ESP_MNT"
 mount "$TARGET" "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=1
+# pacstrap -c reads the live pacman cache path. Redirect it to the NVMe root
+# filesystem so package archives never fill the Arch ISO's RAM-backed overlay.
+mkdir -p "$MNT/var/cache/pacman/pkg" /var/cache/pacman/pkg
+mount --bind "$MNT/var/cache/pacman/pkg" /var/cache/pacman/pkg
+CACHE_BIND_MOUNTED=1
 mount "$ESP" "$ESP_MNT"
 MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
 [[ -n "$MOUNTED_ESP_SOURCE" && "$(readlink -f "$MOUNTED_ESP_SOURCE")" == "$(readlink -f "$ESP")" ]] || die "EFI mount verification failed: $ESP_MNT is not the new $ESP partition."
@@ -423,6 +422,15 @@ ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
 
 log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K -c "$MNT" "${PACKAGES[@]}"
+
+log "Verifying GRUB and Breeze package contents from the NVMe cache."
+GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+BREEZE_GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'breeze-grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+[[ -n "$GRUB_PACKAGE" && -n "$BREEZE_GRUB_PACKAGE" ]] || die "GRUB or Breeze GRUB theme is missing from the target cache."
+bsdtar -tf "$GRUB_PACKAGE" > "$WORK_DIR/grub-package-files.txt" || die "Could not inspect GRUB package."
+bsdtar -tf "$BREEZE_GRUB_PACKAGE" > "$WORK_DIR/breeze-grub-package-files.txt" || die "Could not inspect Breeze GRUB package."
+grep -Fxq 'usr/bin/grub-install' "$WORK_DIR/grub-package-files.txt" || die "GRUB package is incomplete."
+grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' "$WORK_DIR/breeze-grub-package-files.txt" || die "Breeze GRUB theme package is incomplete."
 
 log "Installing verified Thorium AppImage."
 install -d -m 0755 "$MNT/opt/thorium" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
@@ -464,10 +472,8 @@ Categories=Development;Electronics;IDE;
 MimeType=text/x-arduino;
 DESKTOP
 chmod 0644 "$MNT/usr/share/applications/arduino-ide.desktop"
-# Seed the new system package cache from already downloaded and verified files.
-mkdir -p "$MNT/var/cache/pacman/pkg" "$MNT/var/lib/pacman/sync"
-cp -an /var/cache/pacman/pkg/*.pkg.tar.* "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
-cp -an /var/cache/pacman/pkg/*.sig "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
+# Package archives are already on the target through the cache bind mount.
+mkdir -p "$MNT/var/lib/pacman/sync"
 cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
 install -m 0600 "$CACHYOS_KEY_EXPORT" "$MNT/root/olios-cachyos-key.asc"
 SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
@@ -723,6 +729,10 @@ fi
 mkdir -p "$MNT/var/log"
 cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
 sync
+if (( CACHE_BIND_MOUNTED )); then
+    umount /var/cache/pacman/pkg
+    CACHE_BIND_MOUNTED=0
+fi
 umount -R "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=0
 sync
