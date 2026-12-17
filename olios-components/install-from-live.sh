@@ -143,10 +143,10 @@ paru is installed as an AUR helper. OliOS does not automatically install other
 AUR packages. Read PKGBUILDs, verify sources and checksums, and review build
 scripts before approving any AUR package.
 
-Thorium is not preinstalled in this build: the latest official upstream release
-available during this build had no Linux binary assets, while the reviewed AUR
-binary recipe pointed to a much older browser build. No outdated or unofficial
-browser binary is substituted, and Firefox is not installed as a replacement.
+Thorium M158.0.8127.41 AVX2 is installed from collaborator gz83's Linux beta release
+as a checksum-pinned AppImage by the main installer. This is a beta build, not a
+stable release from Alex313031/thorium. The outdated AUR M138 binary is not used,
+and Firefox is not installed as a replacement.
 POLICY
 
 if (( FAILED_REQUIRED )); then
