@@ -107,8 +107,8 @@ grep -Fq 'systemctl enable cups.service' "$INSTALLER" || fail "CUPS printing ser
 grep -Fq 'install_cava_sdk arch' "$CAELESTIA" || fail "Verified CAVA SDK integration missing"
 grep -Fq 'source "$BUNDLE_DIR/scripts/lib/toolchain.sh"' "$CAELESTIA" || fail "Caelestia build toolchain not loaded"
 grep -Fq 'ydotool avahi sndio' "$INSTALLER" || fail "Caelestia input/network/audio dependencies missing"
-grep -Fq 'CursorTheme=breeze-dark' "$INSTALLER" || fail "SDDM Breeze cursor theme missing"
-grep -Fq 'cursorTheme breeze-dark' "$CAELESTIA" || fail "Plasma Breeze cursor theme missing"
+grep -Fq 'CursorTheme=breeze_cursors' "$INSTALLER" || fail "SDDM Breeze cursor theme missing"
+grep -Fq 'cursorTheme breeze_cursors' "$CAELESTIA" || fail "Plasma Breeze cursor theme missing"
 grep -Fq 'MAYO_LANGUAGE=ru' "$CAELESTIA" || fail "Russian Mayonnaise environment is not enabled"
 grep -Fq '50-olios-mayonnaise.conf' "$CAELESTIA" || fail "Russian Mayonnaise locale is not persistent"
 if grep -Eq 'ttf-rubik-vf|app2unit|skwd-wall-v2-bin|plasma6-applets-audio-visualizer' "$INSTALLER"; then
