@@ -48,7 +48,7 @@ grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
 grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target timezone"
 grep -Fq 'grub breeze-grub flatpak' "$INSTALLER" || fail "GRUB and Breeze theme are not in the package set"
 grep -Fq 'grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck' "$INSTALLER" || fail "Compressed GRUB UEFI installation is missing"
-grep -Fq 'Dedicated EFI /dev/nvme0n1p3 is missing. Run create-efi.sh first.' "$INSTALLER" || fail "Installer does not require the separate EFI preparation script"
+grep -Fq 'Dedicated EFI $ESP is missing. Run create-efi.sh first.' "$INSTALLER" || fail "Installer does not require the separate EFI preparation script"
 if grep -Eq 'sfdisk --append|sfdisk --partno|mkfs.fat' "$INSTALLER"; then fail "Installer still modifies the partition table or formats the EFI"; fi
 CREATOR="$ROOT/create-efi.sh"
 grep -Fq 'EXPECTED_MODEL="PSEJN512GA87EC0"' "$CREATOR" || fail "Standalone EFI creator lacks the target SSD model guard"
