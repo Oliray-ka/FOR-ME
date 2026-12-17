@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.15 — fixed preflight release
+# OliOS installer 0.3.16 — explicit UEFI entry creation
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.15"
+OLIOS_VERSION="0.3.16"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -71,7 +71,7 @@ trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.15 installer
+OliOS 0.3.16 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -740,7 +740,7 @@ while IFS=$'\t' read -r old_id old_label; do
     esac
 done < <(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+(.*)$/\1\t\2/p')
 
-grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck
+grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck --no-nvram
 grub-mkconfig -o /boot/grub/grub.cfg
 grep -Fq 'Windows Boot Manager' /boot/grub/grub.cfg
 grep -Fq 'linux-cachyos' /boot/grub/grub.cfg
@@ -773,7 +773,15 @@ if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -u nullglob
 fi
 
-log "Verifying the GRUB UEFI entry created by grub-install."
+log "Creating the OliOS UEFI entry from the live environment (outside chroot)."
+GRUB_EFI_FILE="$MNT/efi/EFI/OliOS/grubx64.efi"
+[[ -s "$GRUB_EFI_FILE" ]] || die "GRUB EFI loader is missing at $GRUB_EFI_FILE."
+if ! efibootmgr | grep -Eq '^Boot[0-9A-Fa-f]{4}\\*?[[:space:]]+OliOS([[:space:]]|$)'; then
+    efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --label "OliOS" --loader '\\EFI\\OliOS\\grubx64.efi' \
+        || die "Firmware refused to create the OliOS UEFI entry."
+fi
+
+log "Verifying the GRUB UEFI entry created by efibootmgr."
 GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS$/\1/p' | tail -n1)"
 [[ "$GRUB_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "grub-install did not create an OliOS UEFI entry."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
