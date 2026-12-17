@@ -9,6 +9,7 @@ FILES=(
     "$ROOT/install.sh"
     "$ROOT/olios-components/install-from-live.sh"
     "$ROOT/olios-components/olios-caelestia-first-login.sh"
+    "$ROOT/olios-components/install-rounded-corners.sh"
     "$ROOT/olios-components/install-bottles-integration.sh"
     "$ROOT/mayonnaise-ru-overlay/install-from-live.sh"
     "$ROOT/mayonnaise-ru-overlay/install-arch.sh"
@@ -33,7 +34,7 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.2.0 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.2.1 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -65,7 +66,7 @@ fi
 if grep -Eq 'nvidia|vulkan-intel|xf86-video-amdgpu|broadcom-wl' <<<"$PACKAGE_BLOCK"; then
     fail "Unrelated GPU/network driver package found"
 fi
-for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
+for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'telegram-desktop discord'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
     grep -Fq "$required_package" <<<"$PACKAGE_BLOCK" || fail "Required OliOS tool/package group missing: $required_package"
 done
 KEY_LINE="$(grep -nF 'pacman-key --lsign-key F3B607488DB35A47' "$INSTALLER" | tail -n1 | cut -d: -f1)"
@@ -76,6 +77,17 @@ grep -Fq 'cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"' "$INSTALLER"
 grep -Fq 'pacman-key --import /root/olios-cachyos-key.asc' "$INSTALLER" || fail "CachyOS key is not imported from the staged local copy"
 if grep -Fq 'pacman-key --recv-keys F3B607488DB35A47' "$INSTALLER"; then fail "CachyOS keyserver must not be required after formatting"; fi
 pass "GRUB + Windows dual boot, targeted hardware firmware and developer/peripheral tools"
+
+grep -Fq 'HAPP_VERSION="4.8.17"' "$INSTALLER" || fail "Pinned Happ release missing"
+grep -Fq 'HAPP_SHA256="368182f972e385f37627a16c1259be747d8bd23896eb37b88a564c537eb0fcf1"' "$INSTALLER" || fail "Happ SHA-256 is not pinned"
+grep -Fq 'pacman -U --noconfirm /root/olios-happ.pkg.tar.zst' "$INSTALLER" || fail "Happ package install is missing"
+grep -Fq 'ARDUINO_IDE_VERSION="2.3.11"' "$INSTALLER" || fail "Pinned Arduino IDE release missing"
+grep -Fq 'ARDUINO_IDE_SHA256="f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"' "$INSTALLER" || fail "Arduino IDE SHA-256 is not pinned"
+grep -Fq 'Exec=/opt/arduino-ide/Arduino-IDE.AppImage %U' "$INSTALLER" || fail "Arduino IDE desktop launcher missing"
+grep -Fq 'telegram-desktop discord' "$PACKAGE_BLOCK" || fail "Telegram and Discord are not installed"
+pass "Telegram, Discord, verified Happ package and official Arduino IDE AppImage"
+
+
 
 
 
@@ -91,6 +103,9 @@ CAELESTIA="$ROOT/olios-components/olios-caelestia-first-login.sh"
 grep -Fq 'MAYONNAISE_JOBS' "$COMPONENTS" || fail "Mayonnaise integration missing"
 grep -Fq 'install-bottles-integration.sh' "$COMPONENTS" || fail "Bottles integration missing"
 grep -Fq 'olios-firstboot-flatpak.service' "$COMPONENTS" || fail "Bottles first-boot service missing"
+grep -Fq 'flatpak install --system --noninteractive -y flathub com.visualstudio.code' "$COMPONENTS" || fail "Visual Studio Code Flatpak install is missing"
+grep -Fq 'flatpak override --system --talk-name=org.freedesktop.Flatpak com.visualstudio.code' "$COMPONENTS" || fail "VS Code host shell permission is missing"
+grep -Fq 'X-KDE-Shortcuts=Ctrl+Shift+Esc' "$COMPONENTS" || fail "Mayo Task Manager Ctrl+Shift+Esc shortcut is missing"
 grep -Fq 'flatpak remote-add --if-not-exists --system flathub' "$COMPONENTS" || fail "Flathub first-boot setup missing"
 grep -Fq 'olios-uinput.conf' "$COMPONENTS" || fail "uinput module autoload missing"
 grep -Fq 'CAELESTIA_TAG="v2.8.0"' "$CAELESTIA" || fail "Caelestia release tag is not pinned"
@@ -100,6 +115,10 @@ grep -Fq '03a-wallpapers.sh' "$CAELESTIA" || fail "Caelestia wallpaper pack not 
 grep -Fq 'Nice=0' "$CAELESTIA" || fail "Caelestia service priority override missing"
 grep -Fq 'scripts/06-services.sh' "$CAELESTIA" || fail "Caelestia service integration missing"
 grep -Fq '.appearance.blur = false' "$CAELESTIA" || fail "Caelestia blur must default to off until hardware performance is verified"
+grep -Fq "kwin4_effect_shapecornersEnabled true" "$CAELESTIA" || fail "Rounded Corners effect is not enabled"
+grep -Fq -- "--key Size 36" "$CAELESTIA" || fail "Large rounded corner radius is not configured"
+grep -Fq -- "--key UseSquircleShape true" "$CAELESTIA" || fail "Squircle corner shape is not configured"
+grep -Fq '"bash (Host)"' "$CAELESTIA" || fail "VS Code host shell profile is not configured"
 grep -Fq 'kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false' "$CAELESTIA" || fail "KWin blur must default to off"
 if grep -Fq 'AnimationDurationFactor 0' "$CAELESTIA"; then fail "Caelestia animations must not be disabled by the blur safeguard"; fi
 grep -Fq 'systemctl enable bluetooth.service' "$INSTALLER" || fail "Bluetooth service from the previous OliOS profile missing"
@@ -118,6 +137,13 @@ if grep -Fq 'CAELESTIA_FORCE_BUILD_SHELL=true' "$CAELESTIA"; then
     fail "Caelestia is forced to compile even when a compatible verified prebuilt exists"
 fi
 pass "Mayonnaise, Bottles, first-login Caelestia KDE and wallpaper wiring"
+
+ROUNDED="$ROOT/olios-components/install-rounded-corners.sh"
+grep -Fq 'SOURCE_COMMIT="f6a0864e4fdb2ad237e53a7c96bee91cc7ad7c91"' "$ROUNDED" || fail "Pinned Rounded Corners revision missing"
+grep -Fq 'Target = kwin' "$ROUNDED" || fail "KWin upgrade rebuild hook is missing"
+grep -Fq 'IOSchedulingClass=idle' "$ROUNDED" || fail "Rounded Corners rebuild is not low priority"
+grep -Fq 'ConditionPathExists=/var/lib/olios/rounded-corners-rebuild-required' "$ROUNDED" || fail "Rounded Corners rebuild service is not conditional"
+pass "Shader-based rounded windows without a resident background watcher"
 
 grep -Fq 'THORIUM_VERSION="158.0.8127.41"' "$INSTALLER" || fail "Thorium M158 release missing"
 grep -Fq 'THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"' "$INSTALLER" || fail "Thorium release digest missing"

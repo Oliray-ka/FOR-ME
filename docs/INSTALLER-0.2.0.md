@@ -1,4 +1,4 @@
-# OliOS installer 0.2.0 — implementation notes
+# OliOS installer 0.2.1 — implementation notes
 
 ## Safety gates before formatting
 
@@ -17,7 +17,11 @@ The new account gets a random password stored in its home directory with mode `0
 
 ## Component staging
 
-- Mayonnaise is built from a pinned upstream revision and installed as a native Arch package.
+- Mayonnaise is built from a pinned upstream revision and installed as a native Arch package. Its Task Manager is exposed as the default process monitor using `Ctrl+Shift+Esc`.
+- Telegram Desktop and Discord use signed Arch Extra packages. Happ 4.8.17 is installed from the official upstream Arch package after SHA-256 verification; its dependencies are extracted from `.PKGINFO` and included in the pre-format download plan.
+- Arduino IDE 2.3.11 uses the official upstream x86_64 AppImage with SHA-256 verification. Thorium remains the pinned AVX2 AppImage.
+- Visual Studio Code uses the proprietary Microsoft binaries packaged by the community Flathub app `com.visualstudio.code`. The host-shell permission is limited to Flatpak host-command execution; the packaging is unofficial and Microsoft does not support it.
+- The KWin Rounded Corners effect is built from pinned commit `f6a0864e4fdb2ad237e53a7c96bee91cc7ad7c91`, with 36/34 px squircle corners. A pacman hook queues a low-priority one-shot rebuild after a `kwin` package upgrade; the service runs only when its marker exists, with no resident watcher.
 - Caelestia KDE is cloned at release tag `v2.8.0` and verified against pinned commit `f2c96d603adc5edd20a993570bbae74d614b5655` and configured on first Plasma Wayland login. Its wallpaper pack, KDE settings, lock-screen greeter, KWin integration, on-screen keyboard (`ydotool`/`uinput`) and Quick Share support (Avahi) are set up without the upstream AUR installer or a Hyprland session. The explicit tag fetch enables the upstream installer to use its compatible, checksum-checked release prebuilt when available; a source-build fallback is capped at two jobs.
 - Bottles uses the previously tested OliOS integration archive with its SHA-256 verification. Flathub and Bottles are installed by a retrying systemd service after first boot, when network and system D-Bus are available; Flatpak's system helper is not invoked inside `arch-chroot`.
 - Thorium M158.0.8127.41 is installed from collaborator `gz83`'s AVX2 AppImage release, not the notification-only tag in the primary `Alex313031/thorium` repository. The GitHub release asset SHA-256 is pinned as `370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615`; this is explicitly a beta build. `fuse2` is installed for the AppImage runtime.

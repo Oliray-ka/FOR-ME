@@ -1,4 +1,4 @@
-# OliOS 0.2.0
+# OliOS 0.2.1
 
 OliOS is a private Arch Linux installation profile for one desktop PC. This is **not** a general-purpose installer.
 
@@ -37,7 +37,10 @@ The preflight resolves and downloads the complete target package set (including 
 - `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Signed CachyOS x86-64-v3 repositories are added for the optimized kernel; Arch remains the primary package source and its `pacman` is not replaced.
 - GRUB with the Breeze theme. GRUB is installed in its own `EFI/OliOS` directory on the existing Windows EFI partition; Windows Boot Manager is also listed in the GRUB menu. The EFI partition is never formatted, and unrelated UEFI entries are preserved.
 - Caelestia KDE port, including its wallpaper pack, shell, lock-screen greeter, KWin integration, on-screen keyboard service and Quick Share/Avahi setup, configured automatically at the first Plasma login. The pinned checkout can use the upstream prebuilt only when it matches the actual upstream release/main revision; otherwise it builds from source with at most two jobs. Its CAVA SDK is fetched only with a matching upstream SHA-256. It stays inside the existing Plasma/KWin session and does not install a Hyprland session.
-- Russian-localized Mayonnaise application suite as a native pacman package; `MAYO_LANGUAGE=ru` is set in the user environment.
+- Russian-localized Mayonnaise application suite as a native pacman package; its Mayo Task Manager is the default macOS-style process monitor and opens with `Ctrl+Shift+Esc`. `MAYO_LANGUAGE=ru` is set in the user environment.
+- Desktop apps: Telegram Desktop and Discord from Arch Extra; Happ 4.8.17 from the upstream x86_64 Arch package with a pinned SHA-256; Thorium; and Arduino IDE 2.3.11 from the official AppImage with a pinned SHA-256.
+- Visual Studio Code (Microsoft binaries) is installed from the community Flathub package. Its integrated terminal uses host Bash so it can access OliOS Python and PlatformIO; the Flatpak packaging is unofficial and not supported by Microsoft.
+- KWin Rounded Corners shader effect, pinned to an upstream commit and configured with 36/34 px squircle corners. Blur remains disabled by default. A conditional one-shot rebuild is queued only after KWin upgrades; no permanent background watcher runs.
 - Development and device tools: rolling Arch Python (with pip/pipx/virtualenv), Android Platform Tools (ADB/Fastboot), PlatformIO, esptool, Arduino CLI, AVRDUDE, OpenOCD and serial/USB diagnostics. PlatformIO's ESP32 platform/toolchain is fetched per project rather than preloading every embedded toolchain.
 - Fastfetch and MangoHud (including 32-bit overlay support) are installed.
 - Breeze cursors are configured for SDDM, Plasma and GTK applications.

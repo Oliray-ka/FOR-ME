@@ -45,6 +45,17 @@ X-GNOME-Autostart-enabled=true
 DESKTOP
 chown -R "$USERNAME:$USERNAME" "$TARGET_ROOT/home/$USERNAME/.config/autostart"
 
+log "Installing shader-based rounded window corners."
+ROUNDED_HELPER="$WORK_DIR/install-rounded-corners.sh"
+if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-rounded-corners.sh" -o "$ROUNDED_HELPER"; then
+    chmod 0700 "$ROUNDED_HELPER"
+    if ! bash "$ROUNDED_HELPER" "$TARGET_ROOT" "$USERNAME"; then
+        warn "Rounded Corners did not build; Plasma remains usable with native window corners. See $LOG_FILE."
+    fi
+else
+    warn "Rounded Corners installer could not be downloaded; native Plasma corners remain enabled."
+fi
+
 if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
     log "Installing the Mayonnaise Russian application suite."
     MAYO_HELPER="$WORK_DIR/mayonnaise-install-from-live.sh"
@@ -61,6 +72,28 @@ if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
     fi
 fi
 
+if [[ -x "$TARGET_ROOT/usr/bin/taskmanager" ]]; then
+    log "Creating the Mayo Task Manager desktop entry and Ctrl+Shift+Esc shortcut."
+    install -d -m 0755 "$TARGET_ROOT/usr/share/applications"
+    cat > "$TARGET_ROOT/usr/share/applications/olios-task-manager.desktop" <<'TASKMANAGER'
+[Desktop Entry]
+Type=Application
+Name=Диспетчер задач
+GenericName=Монитор системы
+Comment=Процессы, процессор, память, диск и сеть
+Exec=taskmanager
+TryExec=taskmanager
+Icon=io.github.egely1337.Mayonnaise.TaskManager
+Terminal=false
+StartupNotify=true
+Categories=System;Monitor;
+X-KDE-Shortcuts=Ctrl+Shift+Esc
+TASKMANAGER
+    chmod 0644 "$TARGET_ROOT/usr/share/applications/olios-task-manager.desktop"
+else
+    warn "Mayonnaise Task Manager binary is missing; the Ctrl+Shift+Esc launcher was not created."
+fi
+
 if [[ "${OLIOS_INSTALL_BOTTLES:-1}" == "1" ]]; then
     log "Staging the checksum-verified Bottles Flatpak integration for first boot."
     BOTTLES_SHIM="$WORK_DIR/install-bottles-integration.sh"
@@ -75,9 +108,11 @@ if [[ "${OLIOS_INSTALL_BOTTLES:-1}" == "1" ]]; then
 #!/usr/bin/env bash
 set -Eeuo pipefail
 STATE_DIR=/var/lib/olios
-DONE_FILE="$STATE_DIR/flatpak-bottles-installed"
+DONE_FILE="$STATE_DIR/flatpak-desktop-apps-installed"
 [[ -e "$DONE_FILE" ]] && exit 0
 flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --system --noninteractive -y flathub com.visualstudio.code
+flatpak override --system --talk-name=org.freedesktop.Flatpak com.visualstudio.code
 bash /usr/local/lib/olios/install-bottles-integration.sh
 install -d -m 0755 "$STATE_DIR"
 touch "$DONE_FILE"
@@ -152,5 +187,5 @@ POLICY
 if (( FAILED_REQUIRED )); then
     die "A required desktop component failed. The system was installed, but automatic reboot is blocked. Review $LOG_FILE."
 fi
-log "Component staging finished. The Caelestia KDE setup runs automatically on the first Plasma login."
+log "Component staging finished. Caelestia, rounded corners and VS Code host-terminal settings are prepared for first login."
 exit 0
