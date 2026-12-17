@@ -13,7 +13,6 @@ EXPECTED_TIMEZONE="Europe/Moscow"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
-CACHYOS_STABLE_REPO_BASE="https://mirror.cachyos.org/repo/x86_64/cachyos"
 THORIUM_VERSION="158.0.8127.41"
 THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
 THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"
@@ -180,7 +179,7 @@ else
 fi
 
 PACMAN_CONF_TMP="$(mktemp /tmp/olios-pacman-conf.XXXXXX)"
-if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" -v cachyos_stable_base="$CACHYOS_STABLE_REPO_BASE" '
+if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
     BEGIN { skip_repo = 0; inserted = 0 }
     /^\[[^]]+\]$/ {
         section = $0
@@ -200,10 +199,6 @@ if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" -v cachyos_stable_base="$CACHYOS_S
             print ""
             print "[cachyos-extra-v3]"
             print "Server = " cachyos_base "/cachyos-extra-v3"
-            print "SigLevel = Required DatabaseOptional"
-            print ""
-            print "[cachyos]"
-            print "Server = " cachyos_stable_base
             print "SigLevel = Required DatabaseOptional"
             print ""
             inserted = 1
@@ -383,10 +378,41 @@ ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
     || die "Arduino IDE download is not an ELF AppImage."
 chmod 0755 "$ARDUINO_IDE_STAGE"
 
+# Current kernel packages depend on the virtual package "initramfs".
+# Arch mkinitcpio 42.x no longer advertises that virtual capability, so
+# create a tiny local metapackage that provides it and depends on mkinitcpio.
+PROVIDER_REPO="$WORK_DIR/olios-local-repo"
+PROVIDER_ROOT="$WORK_DIR/olios-provider-root"
+PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-1-any.pkg.tar.zst"
+mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
+cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
+pkgname = olios-initramfs-provider
+pkgbase = olios-initramfs-provider
+pkgver = 1.0-1
+pkgdesc = Local virtual initramfs dependency provider for OliOS kernels
+url = https://github.com/Oliray-ka/FOR-ME
+builddate = $(date +%s)
+packager = OliOS
+size = 0
+arch = any
+license = custom
+depend = mkinitcpio
+provides = initramfs
+PKGINFO
+bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG" \
+    || die "Could not build the local initramfs provider package."
+command -v repo-add >/dev/null 2>&1 || die "repo-add is missing from the Arch ISO."
+repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG" \
+    || die "Could not index the local initramfs provider package."
+printf "\n[olios-local]\nServer = file://%s\nSigLevel = Optional TrustAll\n" "$PROVIDER_REPO" >> /etc/pacman.conf
+pacman -Sy --noconfirm || die "Could not synchronize the local initramfs provider repository."
+bsdtar -xOf "$PROVIDER_PKG" .PKGINFO | grep -Fxq "provides = initramfs" \
+    || die "The local package does not advertise the required initramfs capability."
+
 log "Preflighting the exact OliOS package set before formatting."
 CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers cachyos/mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    base base-devel linux linux-headers mkinitcpio olios-initramfs-provider efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     telegram-desktop discord
@@ -534,7 +560,12 @@ SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name
 SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
 ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 [[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
-cp /etc/pacman.conf "$MNT/etc/pacman.conf"
+awk '
+    /^\[olios-local\]$/ { skip_repo = 1; next }
+    /^\[[^]]+\]$/ { skip_repo = 0 }
+    !skip_repo { print }
+' /etc/pacman.conf > "$MNT/etc/pacman.conf"
+rm -f "$MNT/var/lib/pacman/sync/olios-local.db" "$MNT/var/lib/pacman/sync/olios-local.db.sig"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
 install -m 0600 "$HAPP_STAGE" "$MNT/root/olios-happ.pkg.tar.zst"
 
