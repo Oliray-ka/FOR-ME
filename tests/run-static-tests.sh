@@ -7,6 +7,7 @@ pass() { printf '[PASS] %s\n' "$*"; }
 
 FILES=(
     "$ROOT/install.sh"
+    "$ROOT/tests/package-resolution.sh"
     "$ROOT/create-efi.sh"
     "$ROOT/olios-components/install-from-live.sh"
     "$ROOT/olios-components/olios-caelestia-first-login.sh"
@@ -21,7 +22,7 @@ for file in "${FILES[@]}"; do
     bash -n "$file" || fail "Bash syntax error: $file"
 done
 bash -n "$ROOT/tests/run-static-tests.sh" || fail "Test runner syntax error"
-pass "Bash syntax for installer, standalone EFI creator, components, Mayonnaise, Bottles and PKGBUILD"
+pass "Bash syntax for installer, Arch package resolver, EFI creator, components, Mayonnaise, Bottles and PKGBUILD"
 
 python3 - "$ROOT" <<'PY'
 import pathlib, sys
