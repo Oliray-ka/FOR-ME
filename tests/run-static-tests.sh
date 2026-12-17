@@ -35,12 +35,17 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.6 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.3.7 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
 grep -Fq 'Oli, Hi!' "$INSTALLER" || fail "Startup greeting is missing"
 grep -Fq 'EFI mount verification failed' "$INSTALLER" || fail "Dedicated EFI mount source is not verified"
+ROOT_MOUNT_LINE="$(grep -nF 'mount "$TARGET" "$MNT"' "$INSTALLER" | cut -d: -f1)"
+EFI_DIR_LINE="$(grep -nF 'mkdir -p "$ESP_MNT"' "$INSTALLER" | tail -n1 | cut -d: -f1)"
+EFI_MOUNT_LINE="$(grep -nF 'mount "$ESP" "$ESP_MNT"' "$INSTALLER" | cut -d: -f1)"
+[[ -n "$ROOT_MOUNT_LINE" && -n "$EFI_DIR_LINE" && -n "$EFI_MOUNT_LINE" && "$ROOT_MOUNT_LINE" -lt "$EFI_DIR_LINE" && "$EFI_DIR_LINE" -lt "$EFI_MOUNT_LINE" ]] || fail "EFI mountpoint must be created after mounting root"
+grep -Fq 'PACKAGES+=("${HAPP_DEPENDENCIES[@]}")' "$INSTALLER" || fail "Happ dependencies are not added to the target package list"
 grep -Fq 'FATAL: /efi is not mounted from the dedicated OliOS EFI UUID' "$INSTALLER" || fail "GRUB can run without verifying the dedicated EFI UUID"
 grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$INSTALLER" || fail "Wrong fixed root target"
 grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$INSTALLER" || fail "Missing SSD model guard"
