@@ -406,7 +406,9 @@ pacman -Qi olios-initramfs-provider | grep -Eq '^Provides[[:space:]]*:[[:space:]
 
 log "Preflighting the exact OliOS package set before formatting."
 log "Preflighting the exact OliOS package set before formatting."
-KERNEL_PACKAGES=(linux linux-headers linux-cachyos linux-cachyos-headers)
+KERNEL_PACKAGES=(
+    linux linux-headers linux-cachyos linux-cachyos-headers
+)
 PACKAGES=(
     base base-devel mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
