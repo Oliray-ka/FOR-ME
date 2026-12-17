@@ -37,6 +37,7 @@ PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
 grep -q 'OliOS 0.3.10 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -Fq '# OliOS installer 0.3.10' "$INSTALLER" || fail "Installer header version is stale"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
