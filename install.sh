@@ -409,7 +409,11 @@ TIMEZONE="$EXPECTED_TIMEZONE"
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 
 log "Creating a dedicated 512 MiB OliOS EFI partition; only the old OliOS root partition is resized."
-sfdisk --part-size "$DISK" "$TARGET_PARTNUM" "$NEW_TARGET_SECTORS"
+printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --no-act --partno "$TARGET_PARTNUM" "$DISK"
+printf '%s, %s\n' "$TARGET_START" "$NEW_TARGET_SECTORS" | sfdisk --partno "$TARGET_PARTNUM" "$DISK"
+sfdisk --no-act --append "$DISK" <<EOF
+start=$NEW_ESP_START, size=$ESP_SECTORS, type=$ESP_GUID, name="OliOS EFI"
+EOF
 sfdisk --append "$DISK" <<EOF
 start=$NEW_ESP_START, size=$ESP_SECTORS, type=$ESP_GUID, name="OliOS EFI"
 EOF
