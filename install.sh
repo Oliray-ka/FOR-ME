@@ -1,80 +1,69 @@
 #!/usr/bin/env bash
-# OLIOS-INSTALLER v0.1.3: 2026-12-09 — passwordless account, Plasma autologin, passwordless sudo.
-# OliOS one-command installer for the official Arch Linux ISO.
-# Run: curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
+# OliOS installer 0.2.0 — private hardware profile
+# Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
-export LANG=C
-export LC_ALL=C
+export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.1.3"
-# Private first-install profile for Oliray.
-OLIOS_TARGET_PARTITION_DEFAULT="/dev/nvme0n1p2"
-OLIOS_USERNAME_DEFAULT="oliray"
-OLIOS_TIMEZONE_DEFAULT="Europe/Moscow"
+OLIOS_VERSION="0.2.0"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
+TARGET_DEFAULT="/dev/nvme0n1p2"
+EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
+EXPECTED_USER="oliray"
+EXPECTED_TIMEZONE="Europe/Moscow"
 REFIND_GLASSY_REV="dcf38ccca2d4503dcd632549347e5a1ecdf8c100"
-ESP_GUID="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+CACHYOS_KEY="F3B607488DB35A47"
+CACHYOS_REPO="https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3"
 MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
-DRY_RUN=0
 TARGET_MOUNTED_BY_SCRIPT=0
-KEEP_TARGET_MOUNTS=0
+DRY_RUN=0
 
-cleanup_target_mounts() {
+log()  { printf '\n[OliOS] %s\n' "$*"; }
+ok()   { printf '[OK] %s\n' "$*"; }
+warn() { printf '[WARN] %s\n' "$*" >&2; }
+die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
+
+cleanup() {
+    local status=$?
     if (( TARGET_MOUNTED_BY_SCRIPT )); then
         if mountpoint -q "$MNT"; then
-            umount -R "$MNT" || warn "Could not automatically unmount /mnt. Run: umount -R /mnt"
+            mkdir -p "$MNT/var/log" 2>/dev/null || true
+            [[ -f "$LOG_FILE" ]] && cp "$LOG_FILE" "$MNT/var/log/olios-install.log" 2>/dev/null || true
+            sync
+            umount -R "$MNT" || true
         fi
         TARGET_MOUNTED_BY_SCRIPT=0
     fi
-}
-
-on_exit() {
-    local status=$?
-    if (( ! KEEP_TARGET_MOUNTS )); then
-        cleanup_target_mounts
-    fi
-    if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
-        rm -rf "$WORK_DIR"
-    fi
+    if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then rm -rf -- "$WORK_DIR"; fi
     return "$status"
 }
-trap on_exit EXIT
-
-log()  { printf '\n[OliOS] %s\n' "$*"; }
-ok()   { printf '\n[OliOS OK] %s\n' "$*"; }
-warn() { printf '\n[OliOS WARNING] %s\n' "$*" >&2; }
-die()  { printf '\n[OliOS ERROR] %s\n' "$*" >&2; exit 1; }
+trap cleanup EXIT
 
 on_error() {
     local status=$?
-    printf '\n[OliOS] Installation aborted (exit code %s). Log: %s\n' "$status" "$LOG_FILE" >&2
-    printf '[OliOS] No other partitions were automatically modified.\n' >&2
+    printf '\n[OliOS] Installation stopped (exit %s). Log: %s\n' "$status" "$LOG_FILE" >&2
+    printf '[OliOS] No partition other than the verified target was intentionally modified.\n' >&2
     exit "$status"
 }
 trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS installer
+OliOS 0.2.0 installer
 
-Run from the official Arch Linux ISO:
-  curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
+Run from the official Arch Linux ISO, booted in UEFI mode:
+  curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh
+  bash /tmp/olios-install.sh
 
 Options:
-  --dry-run   Check the environment and select partitions without formatting.
+  --dry-run   Run hardware, repository, package and ESP checks without formatting.
   --help      Show this help.
 
-Optional environment variables:
-  OLIOS_ESP_PARTITION=/dev/nvme0n1pY
-  OLIOS_INSTALL_MAYONNAISE=1
-  OLIOS_INSTALL_CAELESTIA_LOCKSCREEN=1
-  OLIOS_INSTALL_CAELESTIA_KDE=1
-
-This script does not repartition disks. It formats only the selected
-OliOS partition and does not format the existing EFI System Partition.
+This private profile targets /dev/nvme0n1p2 on PSEJN512GA87EC0.
+It stops instead of guessing if the disk layout differs. The Windows EFI partition
+is mounted but never formatted. Existing UEFI entries are preserved.
 HELP
 }
 
@@ -82,150 +71,131 @@ for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY_RUN=1 ;;
         --help|-h) usage; exit 0 ;;
-        *) die "Unknown argument: $arg" ;;
+        *) die "Unknown option: $arg" ;;
     esac
 done
 
-[[ "$EUID" -eq 0 ]] || die "Run the installer as root from Arch ISO."
-[[ -f /etc/arch-release ]] || die "This is not Arch Linux Live. Boot the official Arch ISO."
-[[ -d /sys/firmware/efi ]] || die "The system was not booted in UEFI mode. Reboot the Arch ISO in UEFI mode."
-[[ -x /usr/bin/pacman ]] || die "pacman was not found."
-[[ -t 0 ]] || die "Interactive stdin is required. Do not pipe this script into bash; run it from a file or use bash <(curl ...)."
+[[ "$EUID" -eq 0 ]] || die "Run as root from Arch Linux ISO."
+[[ -f /etc/arch-release ]] || die "This is not the official Arch Linux live environment."
+[[ -d /sys/firmware/efi ]] || die "Boot the live ISO in UEFI mode."
+[[ -x /usr/bin/pacman ]] || die "pacman is missing."
+mountpoint -q "$MNT" && die "/mnt is already mounted; unmount it before running OliOS."
+[[ ! -e "$MNT/var/lib/pacman/local" ]] || die "An installed system already exists in /mnt."
 
 mkdir -p /var/log
 exec > >(tee -a "$LOG_FILE") 2>&1
 
-log "OliOS installer v$OLIOS_VERSION"
-log "Checking UEFI, network connectivity, and required tools."
-
+log "OliOS $OLIOS_VERSION — checking UEFI, network and the fixed target."
 mkdir -p /sys/firmware/efi/efivars
 if ! mountpoint -q /sys/firmware/efi/efivars; then
-    mount -t efivarfs efivarfs /sys/firmware/efi/efivars || die "Could not mount efivarfs; UEFI boot-entry management is unavailable."
+    mount -t efivarfs efivarfs /sys/firmware/efi/efivars || die "Could not mount efivarfs."
 fi
 EFIVARS_OPTIONS="$(findmnt -rn -o OPTIONS /sys/firmware/efi/efivars 2>/dev/null || true)"
-[[ ",$EFIVARS_OPTIONS," == *,rw,* ]] || die "UEFI NVRAM is read-only; refusing to install without verifying the boot entry."
-efibootmgr -v >/tmp/olios-efiboot-preflight.txt 2>&1 || die "efibootmgr cannot read UEFI NVRAM."
-grep -q '^BootCurrent: ' /tmp/olios-efiboot-preflight.txt || die "UEFI did not report BootCurrent; bootloader installation would be unsafe."
-grep -q '^BootOrder: ' /tmp/olios-efiboot-preflight.txt || die "UEFI did not report BootOrder; stopping before formatting."
-
+[[ ",$EFIVARS_OPTIONS," == *,rw,* ]] || die "UEFI NVRAM is not writable."
+efibootmgr -v >/tmp/olios-efiboot-before.txt 2>&1 || die "Cannot read UEFI boot entries."
+grep -q '^BootCurrent: ' /tmp/olios-efiboot-before.txt || die "BootCurrent is unavailable."
+grep -q '^BootOrder: ' /tmp/olios-efiboot-before.txt || die "BootOrder is unavailable."
 for var in /sys/firmware/efi/efivars/SecureBoot-*; do
     [[ -f "$var" ]] || continue
     secure_boot="$(od -An -t u1 -j4 -N1 "$var" 2>/dev/null | tr -d ' ')"
-    [[ "$secure_boot" != "1" ]] || die "Secure Boot is enabled. Disable it in BIOS/UEFI and rerun the installer."
+    [[ "$secure_boot" != "1" ]] || die "Secure Boot is enabled; disable it in firmware first."
     break
 done
 
 timedatectl set-ntp true >/dev/null 2>&1 || true
-for attempt in {1..15}; do
-    if [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" == "yes" ]]; then
-        break
-    fi
+for _ in {1..15}; do
+    [[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" == "yes" ]] && break
     sleep 1
 done
-log "Live environment time: $(date -Is)"
 curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://archlinux.org/ >/dev/null \
-    || die "Could not connect to archlinux.org. Check network connectivity and the Live environment clock."
+    || die "Cannot reach archlinux.org. Check the live environment's network and clock."
 
-log "Installing tools required for safe partition discovery."
-pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs ntfs-3g curl git rsync
+log "Updating the live package database and installing preflight tools."
+pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs curl git rsync gawk libarchive
 
-# Enable multilib in the temporary Live environment so pacstrap can install
-# 32-bit Mesa/Vulkan libraries for gaming.
+# Enable multilib only in the live environment; it is copied to the installed system below.
 if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
     cat >> /etc/pacman.conf <<'MULTILIB'
- 
+
 [multilib]
 Include = /etc/pacman.d/mirrorlist
 MULTILIB
 fi
-grep -q '^\[multilib\]' /etc/pacman.conf || die "Could not enable the multilib repository."
-# The new multilib database did not exist during the initial Live update.
-# Sync it now, before resolving lib32-* packages and before any disk operation.
-pacman -Sy --noconfirm || die "Could not synchronize the multilib package database."
 
-PACKAGES=(
-    base linux linux-firmware intel-ucode linux-headers
-    base-devel sudo git curl wget rsync ca-certificates python desktop-file-utils
-    networkmanager iwd
-    plasma-meta plasma-workspace discover sddm sddm-kcm konsole
-    qt6-wayland xorg-xwayland qt6-imageformats
-    refind efibootmgr dosfstools e2fsprogs ntfs-3g
-    flatpak zram-generator
-    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
-    bluez bluez-utils cups avahi
-    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
-    vulkan-intel lib32-vulkan-intel xf86-video-amdgpu intel-media-driver
-    xdg-utils xdg-user-dirs
-    noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
-    ttf-jetbrains-mono-nerd ttf-material-symbols-variable
-    cmake ninja pkgconf extra-cmake-modules qt6-tools
-    qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia
-    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem
-    kpipewire krunner baloo networkmanager-qt pulseaudio-qt libpipewire
-    aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse
-    libsecret ksshaskpass wl-clipboard cliphist inotify-tools trash-cli jq
-    power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
-)
-log "Checking availability of all OliOS packages in the configured Arch repositories."
-pacman -Sp --print-format "%n" -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt \
-    || die "Could not resolve the complete package list. The target partition has not been formatted."
-PACKAGE_COUNT="$(wc -l < /tmp/olios-package-plan.txt | tr -d '[:space:]')"
-(( PACKAGE_COUNT > 0 )) || die "Arch returned an empty package plan."
-log "OliOS package plan resolved: $PACKAGE_COUNT packages."
+log "Checking x86-64-v3 CPU support for the CachyOS EEVDF kernel."
+/lib/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported, searched)' \
+    || die "The CPU does not advertise x86-64-v3; refusing to install a v3-only kernel."
 
-PART_JSON="$(lsblk -J -b -o PATH,TYPE,SIZE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,PKNAME)"
-mapfile -t PART_ROWS < <(
-    jq -r '.. | objects | select(.type == "part") |
-      [.path, (.size|tostring), (.fstype // "-"), (.parttype // "-"),
-       (.label // "-"), (.partlabel // "-"), (.pkname // "-")] | @tsv' <<<"$PART_JSON"
-)
-(( ${#PART_ROWS[@]} > 0 )) || die "Could not read the partition list using lsblk."
+log "Importing the official CachyOS signing key and adding only its v3 kernel repository."
+pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com \
+    || die "Could not retrieve the CachyOS signing key."
+pacman-key --lsign-key "$CACHYOS_KEY" || die "Could not locally sign the CachyOS key."
+if grep -Eq '^[[:space:]]*Architecture[[:space:]]*=' /etc/pacman.conf; then
+    sed -i -E 's/^[[:space:]]*Architecture[[:space:]]*=.*/Architecture = x86_64 x86_64_v3/' /etc/pacman.conf
+else
+    sed -i '/^\[options\]/a Architecture = x86_64 x86_64_v3' /etc/pacman.conf
+fi
+if ! grep -q '^\[cachyos-v3\]' /etc/pacman.conf; then
+    cat >> /etc/pacman.conf <<REPO
 
-is_partition() {
-    [[ -b "$1" ]] && [[ "$(lsblk -dnro TYPE "$1" 2>/dev/null | tr -d '[:space:]')" == "part" ]]
-}
+[cachyos-v3]
+Server = $CACHYOS_REPO
+SigLevel = Required DatabaseOptional
+REPO
+fi
+pacman -Sy --noconfirm || die "Could not synchronize Arch and CachyOS package databases."
+
+TARGET="$(readlink -f "$TARGET_DEFAULT")"
+[[ -b "$TARGET" ]] || die "The fixed target $TARGET_DEFAULT does not exist."
+[[ "$(lsblk -dnro TYPE "$TARGET" | tr -d '[:space:]')" == "part" ]] || die "$TARGET is not a partition."
+TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
+[[ "${TARGET_FS,,}" == "ext4" ]] || die "Expected existing ext4 filesystem on $TARGET; found '${TARGET_FS:-none}'."
+TARGET_BYTES="$(lsblk -dnro SIZE -b "$TARGET" | tr -d '[:space:]')"
+[[ "$TARGET_BYTES" =~ ^[0-9]+$ ]] || die "Cannot read the target size."
+(( TARGET_BYTES >= 75*1024*1024*1024 && TARGET_BYTES <= 100*1024*1024*1024 )) \
+    || die "Target size is outside the expected 75–100 GiB range."
 
 partition_is_mounted() {
     local wanted source resolved
     wanted="$(readlink -f "$1")"
     while IFS= read -r source; do
         [[ -n "$source" ]] || continue
-        # Btrfs sources may be rendered as /dev/…[/subvolume].
         source="${source%%\[*}"
         resolved="$(readlink -f "$source" 2>/dev/null || true)"
         [[ -n "$resolved" && "$resolved" == "$wanted" ]] && return 0
     done < <(findmnt -rn -o SOURCE 2>/dev/null || true)
     return 1
 }
-
-log "Current disk layout. No disk changes have been made."
-lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,PARTTYPE,LABEL,PARTLABEL,MODEL,MOUNTPOINTS
-
-TARGET="$(readlink -f "$OLIOS_TARGET_PARTITION_DEFAULT")"
-is_partition "$TARGET" || die "The configured OliOS partition $OLIOS_TARGET_PARTITION_DEFAULT does not exist or is not a partition."
-log "Using the preconfigured OliOS target partition: $TARGET"
-TARGET="$(readlink -f "$TARGET")"
-is_partition "$TARGET" || die "Selected device is not a partition: $TARGET"
-TARGET_TYPE="$(lsblk -dnro PARTTYPE "$TARGET" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-[[ "$TARGET_TYPE" != "$ESP_GUID" ]] || die "An EFI System Partition cannot be used as the OliOS root partition."
-TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
-case "${TARGET_FS,,}" in vfat|fat|fat16|fat32|swap) die "Selected partition has an unsupported filesystem: $TARGET_FS" ;; esac
-TARGET_SIZE_BYTES="$(lsblk -dnro SIZE -b "$TARGET" | tr -d '[:space:]')"
-[[ "$TARGET_SIZE_BYTES" =~ ^[0-9]+$ ]] || die "Could not determine the exact size of $TARGET."
-(( TARGET_SIZE_BYTES >= 75*1024*1024*1024 && TARGET_SIZE_BYTES <= 100*1024*1024*1024 )) || die "This private installation expects a dedicated 75–100 GiB partition (~87.45 GB). Size of $TARGET is outside the safe range."
-partition_is_mounted "$TARGET" && die "Partition $TARGET is already mounted. Unmount it and rerun the installer."
+partition_is_mounted "$TARGET" && die "The target partition is already mounted."
 
 DISK_NAME="$(lsblk -dnro PKNAME "$TARGET" | tr -d '[:space:]')"
-[[ -n "$DISK_NAME" ]] || die "Could not determine the physical disk for $TARGET."
+[[ -n "$DISK_NAME" ]] || die "Cannot identify the target's parent disk."
 DISK="/dev/$DISK_NAME"
-[[ "$(lsblk -dnro PTTYPE "$DISK" | tr -d '[:space:]')" == "gpt" ]] || die "Disk $DISK does not use GPT. The installer will not modify the partition table."
-[[ "$(lsblk -dnro RM "$DISK" | tr -d '[:space:]')" == "0" ]] || die "The selected disk is removable. Installation to USB/removable disks is blocked."
-[[ "$(lsblk -dnro TRAN "$DISK" | tr -d '[:space:]')" != "usb" ]] || die "The selected disk is USB, not an internal NVMe/SATA disk."
+[[ "$(lsblk -dnro PTTYPE "$DISK" | tr -d '[:space:]')" == "gpt" ]] || die "The target disk is not GPT."
+[[ "$(lsblk -dnro RM "$DISK" | tr -d '[:space:]')" == "0" ]] || die "The target disk is removable."
+[[ "$(lsblk -dnro TRAN "$DISK" | tr -d '[:space:]')" == "nvme" ]] || die "The target disk is not NVMe."
+DISK_MODEL="$(lsblk -dnro MODEL "$DISK" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+[[ "$DISK_MODEL" == "$EXPECTED_DISK_MODEL" ]] \
+    || die "Wrong physical disk: expected $EXPECTED_DISK_MODEL, found '${DISK_MODEL:-unknown}'."
 
-DISK_MODEL="$(lsblk -dnro MODEL "$DISK" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-TARGET_SIZE="$(lsblk -dnro SIZE "$TARGET" | tr -d '[:space:]')"
+# Verify the other large NTFS partition on the same NVMe. This prevents a stale
+# /dev/nvme0n1p2 name from silently selecting another drive after hardware changes.
+SIBLING_NTFS_OK=0
+while IFS= read -r part; do
+    [[ -b "$part" && "$part" != "$TARGET" ]] || continue
+    fs="$(lsblk -dnro FSTYPE "$part" | tr -d '[:space:]')"
+    [[ "${fs,,}" == "ntfs" ]] || continue
+    bytes="$(lsblk -dnro SIZE -b "$part" | tr -d '[:space:]')"
+    [[ "$bytes" =~ ^[0-9]+$ ]] || continue
+    if (( bytes >= 300*1024*1024*1024 && bytes <= 420*1024*1024*1024 )); then
+        SIBLING_NTFS_OK=1
+        break
+    fi
+done < <(lsblk -lnpo PATH "$DISK" | tail -n +2)
+(( SIBLING_NTFS_OK == 1 )) || die "The expected large NTFS data partition beside OliOS was not found on $DISK."
 
-log "Discovering an existing EFI System Partition (ESP)."
+log "Discovering the existing Windows EFI System Partition."
+ESP_GUID="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 ESP_SAME_DISK=()
 ESP_OTHER_DISK=()
 
@@ -245,204 +215,169 @@ esp_has_windows_bootloader() {
     return "$found"
 }
 
-for row in "${PART_ROWS[@]}"; do
-    IFS=$'\t' read -r p size fs ptype label partlabel pkname <<<"$row"
-    [[ "${ptype,,}" == "$ESP_GUID" ]] || continue
-    [[ "${fs,,}" == "vfat" ]] || continue
-    partition_is_mounted "$p" && continue
-    if esp_has_windows_bootloader "$p"; then
-        if [[ "$pkname" == "$DISK_NAME" ]]; then
-            ESP_SAME_DISK+=("$p")
-        else
-            ESP_OTHER_DISK+=("$p")
-        fi
+while IFS= read -r part; do
+    [[ -b "$part" ]] || continue
+    [[ "$(lsblk -dnro PARTTYPE "$part" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || continue
+    [[ "$(lsblk -dnro FSTYPE "$part" | tr -d '[:space:]')" == "vfat" ]] || continue
+    partition_is_mounted "$part" && continue
+    if esp_has_windows_bootloader "$part"; then
+        parent="$(lsblk -dnro PKNAME "$part" | tr -d '[:space:]')"
+        if [[ "$parent" == "$DISK_NAME" ]]; then ESP_SAME_DISK+=("$part"); else ESP_OTHER_DISK+=("$part"); fi
     fi
-done
+done < <(lsblk -lnpo PATH,TYPE | awk '$2 == "part" {print $1}')
 
-ESP_CANDIDATES=()
-if (( ${#ESP_SAME_DISK[@]} > 0 )); then
-    ESP_CANDIDATES=("${ESP_SAME_DISK[@]}")
+if (( ${#ESP_SAME_DISK[@]} == 1 )); then
+    ESP="${ESP_SAME_DISK[0]}"
+elif (( ${#ESP_SAME_DISK[@]} > 1 )); then
+    die "Multiple Windows EFI partitions exist on the OliOS disk. No automatic choice is safe."
+elif (( ${#ESP_OTHER_DISK[@]} == 1 )); then
+    ESP="${ESP_OTHER_DISK[0]}"
+elif (( ${#ESP_OTHER_DISK[@]} > 1 )); then
+    die "Multiple external Windows EFI partitions exist. No automatic choice is safe."
 else
-    ESP_CANDIDATES=("${ESP_OTHER_DISK[@]}")
-    if (( ${#ESP_CANDIDATES[@]} > 0 )); then
-        warn "No eligible ESP exists on the OliOS disk. An existing ESP on another internal disk will be used."
-        warn "The ESP will only receive a new EFI/refind directory; it will not be formatted."
-    fi
+    die "No EFI System Partition containing Windows Boot Manager was found."
 fi
-(( ${#ESP_CANDIDATES[@]} > 0 )) || die "No internal EFI System Partition containing Windows Boot Manager was found. Nothing has been formatted."
-
-if [[ -n "${OLIOS_ESP_PARTITION:-}" ]]; then
-    ESP="$(readlink -f "$OLIOS_ESP_PARTITION")"
-    is_partition "$ESP" || die "OLIOS_ESP_PARTITION must point to an existing partition."
-    found=0
-    for candidate in "${ESP_CANDIDATES[@]}"; do [[ "$candidate" == "$ESP" ]] && found=1; done
-    (( found == 1 )) || die "The selected ESP does not contain the Windows Boot Manager."
-elif (( ${#ESP_CANDIDATES[@]} == 1 )); then
-    ESP="${ESP_CANDIDATES[0]}"
-else
-    log "Multiple eligible EFI System Partitions found. Select the ESP to use."
-    for i in "${!ESP_CANDIDATES[@]}"; do
-        p="${ESP_CANDIDATES[$i]}"
-        printf '  %s) %s  %s  %s\n' "$((i+1))" "$p" "$(lsblk -dnro SIZE "$p")" "$(lsblk -dnro PKNAME "$p")"
-    done
-    read -r -p "ESP number: " choice
-    [[ "$choice" =~ ^[0-9]+$ ]] || die "Invalid ESP number."
-    (( choice >= 1 && choice <= ${#ESP_CANDIDATES[@]} )) || die "ESP number is out of range."
-    ESP="${ESP_CANDIDATES[$((choice-1))]}"
-fi
-
-ESP="$(readlink -f "$ESP")"
-partition_is_mounted "$ESP" && die "ESP $ESP is already mounted elsewhere."
+partition_is_mounted "$ESP" && die "The selected Windows EFI partition is already mounted elsewhere."
 ESP_PARTNUM="$(lsblk -dnro PARTN "$ESP" | tr -d '[:space:]')"
 ESP_DISK_NAME="$(lsblk -dnro PKNAME "$ESP" | tr -d '[:space:]')"
 ESP_DISK="/dev/$ESP_DISK_NAME"
-[[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Could not determine the ESP device."
-[[ "$ESP" != "$TARGET" ]] || die "The root partition and ESP are the same device."
-[[ "$(lsblk -dnro PTTYPE "$ESP_DISK" | tr -d '[:space:]')" == "gpt" ]] || die "The disk containing ESP $ESP_DISK does not use GPT."
-[[ "$(lsblk -dnro RM "$ESP_DISK" | tr -d '[:space:]')" == "0" ]] || die "The ESP is on a removable disk."
-[[ "$(lsblk -dnro TRAN "$ESP_DISK" | tr -d '[:space:]')" != "usb" ]] || die "The ESP is on a USB disk."
+[[ -n "$ESP_PARTNUM" && -b "$ESP_DISK" ]] || die "Cannot identify the Windows EFI disk/partition number."
+[[ "$(lsblk -dnro PTTYPE "$ESP_DISK" | tr -d '[:space:]')" == "gpt" ]] || die "The Windows EFI disk is not GPT."
+[[ "$(lsblk -dnro RM "$ESP_DISK" | tr -d '[:space:]')" == "0" ]] || die "The Windows EFI disk is removable."
 
-# Check the Windows ESP has room for a new rEFInd install and a backup of
-# any existing EFI/refind directory before the target partition is erased.
 ESP_CHECK_DIR="$(mktemp -d /run/olios-esp-space.XXXXXX)"
-if ! mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR"; then
-    rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
-    die "Could not check free space on the EFI System Partition."
-fi
-if ! ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"; then
-    umount "$ESP_CHECK_DIR" || true
-    rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
-    die "Could not determine free space on the EFI System Partition."
-fi
+mount -t vfat -o ro "$ESP" "$ESP_CHECK_DIR" || { rmdir "$ESP_CHECK_DIR"; die "Cannot read the Windows EFI partition."; }
+ESP_FREE_BYTES="$(df -PB1 "$ESP_CHECK_DIR" | awk 'END {print $4}')"
 ESP_OLD_REFIND_BYTES=0
 if [[ -d "$ESP_CHECK_DIR/EFI/refind" ]]; then
-    if ! ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"; then
-        umount "$ESP_CHECK_DIR" || true
-        rmdir "$ESP_CHECK_DIR" 2>/dev/null || true
-        die "Could not determine the size of the existing rEFInd directory on the ESP."
-    fi
+    ESP_OLD_REFIND_BYTES="$(du -s -B1 "$ESP_CHECK_DIR/EFI/refind" | awk '{print $1}')"
 fi
 umount "$ESP_CHECK_DIR"
 rmdir "$ESP_CHECK_DIR"
-ESP_MIN_FREE_BYTES=$((20 * 1024 * 1024 + ESP_OLD_REFIND_BYTES))
-[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Could not determine free space on the EFI System Partition."
-(( ESP_FREE_BYTES >= ESP_MIN_FREE_BYTES )) || die "Not enough free space on the ESP: $(numfmt --to=iec --suffix=B "$ESP_FREE_BYTES"), minimum required: $(numfmt --to=iec --suffix=B "$ESP_MIN_FREE_BYTES") including a backup of the existing rEFInd directory."
+[[ "$ESP_FREE_BYTES" =~ ^[0-9]+$ && "$ESP_OLD_REFIND_BYTES" =~ ^[0-9]+$ ]] || die "Cannot calculate free EFI space."
+(( ESP_FREE_BYTES >= 20*1024*1024 + ESP_OLD_REFIND_BYTES )) || die "Not enough free space on the Windows EFI partition."
 
-printf '\n'
-printf '==================== REVIEW BEFORE FORMATTING ====================\n'
-printf 'OliOS target partition: %s\n' "$TARGET"
-printf 'Physical disk: %s (%s)\n' "$DISK" "${DISK_MODEL:-model unavailable}"
-printf 'Target size: %s\n' "$(numfmt --to=iec --suffix=B "$TARGET_SIZE")"
-printf 'Current filesystem: %s\n' "${TARGET_FS:-unknown}"
-printf 'Windows EFI          : %s\n' "$ESP"
-printf 'ESP disk: %s\n' "$ESP_DISK"
-printf 'Existing Microsoft bootloader: %s/EFI/Microsoft/Boot/bootmgfw.efi (verified)\n' "$ESP"
-printf 'Filesystem: ext4 (only on %s)\n' "$TARGET"
-printf 'Partition table: NOT MODIFIED\n'
-printf 'Existing EFI files: NOT FORMATTED OR DELETED\n'
-printf '======================================================================\n\n'
+log "Preflighting the exact OliOS package set before formatting."
+PACKAGES=(
+    base base-devel linux linux-headers linux-cachyos linux-cachyos-headers linux-firmware intel-ucode archlinux-keyring
+    sudo git curl wget rsync ca-certificates python desktop-file-utils
+    networkmanager iwd
+    plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor plasma-workspace-wallpapers
+    sddm sddm-kcm dolphin dolphin-plugins ark konsole systemsettings xdg-desktop-portal xdg-desktop-portal-kde
+    qt6-wayland xorg-xwayland
+    refind flatpak
+    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
+    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
+    xdg-utils xdg-user-dirs noto-fonts noto-fonts-cjk noto-fonts-emoji tzdata
+    ttf-jetbrains-mono-nerd ttf-material-symbols-variable
+    cmake ninja pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
+    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem kpipewire krunner baloo networkmanager-qt
+    pulseaudio-qt libpipewire aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse libsecret ksshaskpass
+    wl-clipboard cliphist wl-clip-persist inotify-tools trash-cli jq power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
+    quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
+    imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config
+)
+pacman -Sp --print-format '%n' -- "${PACKAGES[@]}" > /tmp/olios-package-plan.txt \
+    || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
+(( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
 
-if (( DRY_RUN )); then
-    ok "Preflight completed. --dry-run: no changes were made."
-    exit 0
-fi
+# Resolve and download every target package and dependency while the target disk is
+# still untouched. pacstrap will reuse /var/cache/pacman/pkg after formatting.
+log "Downloading the complete package set before any destructive disk operation."
+pacman -Sw --needed --noconfirm -- "${PACKAGES[@]}" \
+    || die "A target package or dependency could not be downloaded/verified. No partition has been formatted."
 
-USERNAME="$OLIOS_USERNAME_DEFAULT"
-[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
-[[ "$USERNAME" != "root" ]] || die "The root account cannot be used as the regular user."
-log "Configured user: $USERNAME"
-log "Password setup is disabled. OliOS will use automatic login and passwordless sudo."
-
-
-TIMEZONE="$OLIOS_TIMEZONE_DEFAULT"
-[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "Invalid configured timezone format."
-[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Configured timezone $TIMEZONE was not found."
-log "Configured timezone: $TIMEZONE"
-# Download and validate the selected rEFInd theme before the target partition is erased.
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
 THEME_STAGE="$WORK_DIR/rEFInd-glassy"
 mkdir -p "$THEME_STAGE"
-log "Downloading and validating the rEFInd Glassy theme before formatting."
+log "Downloading the pinned rEFInd Glassy theme before formatting."
 curl -fL --retry 3 "https://github.com/Pr0cella/rEFInd-glassy/archive/$REFIND_GLASSY_REV.tar.gz" -o "$WORK_DIR/refind-glassy.tar.gz" \
-    || die "Could not download rEFInd Glassy. The OliOS partition has not been formatted."
+    || die "Could not download rEFInd Glassy. No disk has been modified."
 tar -xzf "$WORK_DIR/refind-glassy.tar.gz" --strip-components=1 -C "$THEME_STAGE"
-[[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "The rEFInd Glassy archive is invalid or has an unexpected layout. Nothing has been formatted."
+[[ -f "$THEME_STAGE/theme.conf" && -d "$THEME_STAGE/icons" ]] || die "The pinned Glassy archive has an unexpected layout."
 
-log "Checking the Arch rEFInd package contents before formatting."
-REFIND_CACHE="$WORK_DIR/refind-pacman-cache"
+log "Downloading rEFInd and verifying its ext4 EFI driver before formatting."
+REFIND_CACHE="$WORK_DIR/refind-cache"
 mkdir -p "$REFIND_CACHE"
-pacman --cachedir "$REFIND_CACHE" -Sw --noconfirm refind || die "Could not download the rEFInd package. The OliOS partition has not been formatted."
-REFIND_PACKAGE="$(find "$REFIND_CACHE" -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
-[[ -n "$REFIND_PACKAGE" && -f "$REFIND_PACKAGE" ]] || die "The rEFInd package was not downloaded to the dedicated cache. The OliOS partition has not been formatted."
-bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' || die "The rEFInd package does not contain ext4_x64.efi. Stopping before formatting."
+pacman --cachedir "$REFIND_CACHE" -Sw --noconfirm refind || die "Could not download the rEFInd package."
+REFIND_PACKAGE="$(find "$REFIND_CACHE" -maxdepth 1 -type f -name 'refind-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+[[ -n "$REFIND_PACKAGE" ]] || die "The rEFInd package was not downloaded."
+bsdtar -tf "$REFIND_PACKAGE" | grep -Fq 'usr/share/refind/drivers_x64/ext4_x64.efi' \
+    || die "The rEFInd package does not contain ext4_x64.efi."
 
 COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
-COMPONENTS_AVAILABLE=0
-if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT"; then
-    chmod 700 "$COMPONENT_SCRIPT"
-    COMPONENTS_AVAILABLE=1
-else
-    warn "Could not download the optional components module. The base OliOS installation can still proceed."
+curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
+    || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
+chmod 700 "$COMPONENT_SCRIPT"
+
+log "Hardware profile verified."
+printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
+printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
+printf '  Windows EFI : %s on %s\n' "$ESP" "$ESP_DISK"
+printf '  Root FS     : ext4\n'
+printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n'
+printf '  Disk table  : will not be modified\n'
+printf '  Windows EFI : will not be formatted\n'
+
+if (( DRY_RUN )); then
+    ok "All preflight checks passed. Dry run: no partitions were changed."
+    exit 0
 fi
 
-read -r -p "To format ONLY $TARGET, type exactly: FORMAT $TARGET : " FORMAT_CONFIRM
-[[ "$FORMAT_CONFIRM" == "FORMAT $TARGET" ]] || die "Confirmation did not match. Nothing has been formatted."
-
-[[ ! -e "$MNT/var/lib/pacman/local" ]] || die "An existing system is already present in $MNT. Clean /mnt manually before installing."
-mountpoint -q "$MNT" && die "$MNT is already mounted. Unmount it before running the installer."
+USERNAME="$EXPECTED_USER"
+TIMEZONE="$EXPECTED_TIMEZONE"
+[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Timezone $TIMEZONE was not found."
+[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
 
 log "Formatting only $TARGET as ext4."
 wipefs --all --force "$TARGET"
 mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
-
 mkdir -p "$MNT" "$ESP_MNT"
 mount "$TARGET" "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=1
 mount "$ESP" "$ESP_MNT"
 
-log "Installing Arch Linux and the OliOS desktop base."
+log "Installing the Arch + Plasma 6 base and both kernels."
 pacstrap -K "$MNT" "${PACKAGES[@]}"
-
+SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
+[[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
+SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
-grep -q '^\[multilib\]' "$MNT/etc/pacman.conf" || die "The multilib repository is not enabled in the target pacman.conf."
 
-log "Generating fstab by UUID. The existing ESP will be mounted at /efi and will not be formatted."
+log "Generating fstab; the shared EFI partition is mounted at /efi and remains untouched."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
-grep -q ' /efi ' "$MNT/etc/fstab" || die "The ESP was not added to fstab."
-# Keep the shared Windows ESP root-only inside OliOS.
-sed -i -E '/[[:space:]]\/efi[[:space:]]/ {
-    s/(^|,)fmask=[^,]+/\1fmask=0077/
-    s/(^|,)dmask=[^,]+/\1dmask=0077/
-}' "$MNT/etc/fstab"
+grep -q '[[:space:]]/efi[[:space:]]' "$MNT/etc/fstab" || die "The EFI partition did not appear in fstab."
+sed -i -E '/[[:space:]]\/efi[[:space:]]/ { s/(^|,)fmask=[^,]+/\1fmask=0077/; s/(^|,)dmask=[^,]+/\1dmask=0077/; }' "$MNT/etc/fstab"
 
-log "Configuring OliOS, the user account, locale, and system services."
-arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" <<'CHROOT'
+# Generate a one-time password for the autologin account. SDDM logs in automatically,
+# but sudo still requires a real password. The user-owned file is mode 0600.
+INITIAL_PASSWORD="$(openssl rand -base64 24 | tr -d '\n')"
+INITIAL_PASSWORD_HASH="$(printf '%s' "$INITIAL_PASSWORD" | openssl passwd -6 -stdin)"
+[[ "$INITIAL_PASSWORD_HASH" == '$6$'* ]] || die "Could not generate the initial password hash."
+
+log "Configuring locale, accounts, Wayland session and essential services."
+arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" "$INITIAL_PASSWORD_HASH" "$SESSION_ID" <<'CHROOT'
 set -Eeuo pipefail
 USERNAME="$1"
 TIMEZONE="$2"
+PASSWORD_HASH="$3"
+SESSION_ID="$4"
 
 ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 hwclock --systohc
-
 sed -i 's/^#ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
 sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
-cat > /etc/locale.conf <<'EOF'
+cat > /etc/locale.conf <<'LOCALE'
 LANG=ru_RU.UTF-8
 LC_MESSAGES=ru_RU.UTF-8
-EOF
-cat > /etc/vconsole.conf <<'EOF'
+LOCALE
+cat > /etc/vconsole.conf <<'VCONSOLE'
 KEYMAP=us
-EOF
-
-echo "olios" > /etc/hostname
-
-# Keep Arch's package-managed /etc/os-release symlink untouched. Replacing it
-# with an unmanaged file can break later pacman updates. The base ID remains
-# Arch for reliable package and application detection; OliOS identity lives in
-# its own release marker and in the boot entry label.
-cat > /etc/olios-release <<'OLIOSRELEASE'
+VCONSOLE
+echo 'olios' > /etc/hostname
+cat > /etc/olios-release <<'RELEASE'
 NAME="OliOS"
 PRETTY_NAME="OliOS (Arch Linux base)"
 ID=olios
@@ -452,221 +387,181 @@ ANSI_COLOR="1;33"
 HOME_URL="https://github.com/Oliray-ka/FOR-ME"
 SUPPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
 BUG_REPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
-OLIOSRELEASE
-cat > /etc/hosts <<'EOF'
+RELEASE
+cat > /etc/hosts <<'HOSTS'
 127.0.0.1 localhost
-::1       localhost
+::1 localhost
 127.0.1.1 olios.localdomain olios
-EOF
+HOSTS
 
 getent group wheel >/dev/null || groupadd wheel
 useradd --create-home --groups wheel --shell /bin/bash "$USERNAME"
-passwd -d "$USERNAME"
-
-# NetworkManager uses iwd as its Wi-Fi backend on OliOS.
-install -d /etc/NetworkManager/conf.d
-cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'EOF'
-[device]
-wifi.backend=iwd
-EOF
-
-cat > /etc/sudoers.d/10-wheel <<'EOF'
-%wheel ALL=(ALL:ALL) NOPASSWD: ALL
-EOF
+usermod --password "$PASSWORD_HASH" "$USERNAME"
+passwd --lock root
+install -d -m 0755 /etc/sudoers.d
+printf '%%wheel ALL=(ALL:ALL) ALL\n' > /etc/sudoers.d/10-wheel
 chmod 0440 /etc/sudoers.d/10-wheel
 visudo -cf /etc/sudoers.d/10-wheel
-passwd --lock root
 
-# plasma-meta currently pulls Plasma Login Manager as a dependency, but OliOS
-# deliberately uses SDDM. Never leave both display-manager services enabled.
-systemctl disable plasmalogin.service >/dev/null 2>&1 || true
+# Use NetworkManager with iwd as its Wi-Fi backend. The iwd service is enabled.
+install -d /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'IWD'
+[device]
+wifi.backend=iwd
+IWD
+
+# Signed CachyOS EEVDF kernel; keep Arch linux as a bootable fallback.
+pacman-key --init
+pacman-key --populate archlinux
+pacman-key --recv-keys F3B607488DB35A47 --keyserver hkps://keyserver.ubuntu.com
+pacman-key --lsign-key F3B607488DB35A47
+pacman -Sy --noconfirm
+pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers linux linux-headers
+
 systemctl enable sddm.service
+systemctl enable NetworkManager.service
+systemctl enable iwd.service
+systemctl enable systemd-timesyncd.service
+systemctl enable fstrim.timer
+systemctl enable power-profiles-daemon.service
+systemctl set-default graphical.target
+
 install -d -m 0755 /etc/sddm.conf.d
 cat > /etc/sddm.conf.d/10-olios-autologin.conf <<EOF
 [Autologin]
 User=$USERNAME
-Session=plasma
+Session=$SESSION_ID
 Relogin=false
 EOF
-systemctl enable NetworkManager.service
-# NetworkManager manages its iwd backend itself; do not enable iwd.service separately.
-systemctl disable iwd.service >/dev/null 2>&1 || true
-systemctl enable bluetooth.service
-systemctl enable cups.service
-systemctl enable avahi-daemon.service
-systemctl enable systemd-timesyncd.service
-systemctl enable fstrim.timer
-install -d -m 0755 /etc/systemd
-cat > /etc/systemd/zram-generator.conf <<'ZRAM'
-[zram0]
-zram-size = min(ram / 2, 4096)
-compression-algorithm = zstd
-swap-priority = 100
-ZRAM
-systemctl set-default graphical.target
-DM_TARGET="$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)"
-[[ "$DM_TARGET" == */sddm.service ]] || {
-    echo "Expected display-manager.service to point to sddm.service, got: $DM_TARGET" >&2
-    exit 1
-}
+
+# No ZRAM, passwordless sudo, empty account password, or unrelated hardware drivers.
 CHROOT
 
-# Preserve Wi-Fi profiles created in the Arch Live environment. iwd keeps its
-# network profiles under /var/lib/iwd; copy them with root-only permissions so
-# NetworkManager+iwd can reconnect after the first reboot. Saved NM keyfiles are
-# copied too when the live session used NetworkManager instead of iwctl.
+# Copy only saved Wi-Fi profiles with root-only permissions. Both sources are optional.
 if [[ -d /var/lib/iwd ]]; then
     shopt -s nullglob
     IWD_PROFILES=(/var/lib/iwd/*.psk /var/lib/iwd/*.open /var/lib/iwd/*.8021x)
-    if (( ${#IWD_PROFILES[@]} > 0 )); then
+    if (( ${#IWD_PROFILES[@]} )); then
         install -d -m 0700 -o root -g root "$MNT/var/lib/iwd"
         for profile in "${IWD_PROFILES[@]}"; do
-            [[ -f "$profile" ]] || continue
-            install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
+            [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
         done
-        log "Saved iwd Wi-Fi profiles from the Live environment (secrets are root-only)."
     fi
     shopt -u nullglob
 fi
-
 if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -s nullglob
     NM_PROFILES=(/etc/NetworkManager/system-connections/*.nmconnection)
-    if (( ${#NM_PROFILES[@]} > 0 )); then
+    if (( ${#NM_PROFILES[@]} )); then
         install -d -m 0700 -o root -g root "$MNT/etc/NetworkManager/system-connections"
         for profile in "${NM_PROFILES[@]}"; do
-            [[ -f "$profile" ]] || continue
-            install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
+            [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
         done
-        log "Saved NetworkManager profiles from the Live environment."
     fi
     shopt -u nullglob
 fi
 
-
 log "Adding Flathub."
-if ! arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo; then
-    warn "Could not add Flathub from the Live environment. After booting OliOS, run: flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo"
-fi
+arch-chroot "$MNT" flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo
 
 ROOT_UUID="$(blkid -s UUID -o value "$TARGET")"
-[[ -n "$ROOT_UUID" ]] || die "Could not retrieve the UUID of the ext4 partition."
-cat > "$MNT/boot/refind_linux.conf" <<EOF
-"Boot OliOS" "root=UUID=$ROOT_UUID rw initrd=\boot\intel-ucode.img initrd=\boot\initramfs-linux.img"
-"Boot OliOS (fallback initramfs)" "root=UUID=$ROOT_UUID rw initrd=\boot\intel-ucode.img initrd=\boot\initramfs-linux-fallback.img"
-EOF
+[[ -n "$ROOT_UUID" ]] || die "Could not read the ext4 root UUID."
+cat > "$MNT/boot/refind_linux.conf" <<BOOTCONFIG
+"OliOS — CachyOS EEVDF" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-cachyos.img"
+"OliOS — CachyOS fallback initramfs" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-cachyos-fallback.img"
+"OliOS — Arch fallback kernel" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux.img"
+"OliOS — Arch fallback initramfs" "root=UUID=$ROOT_UUID rw initrd=\\boot\\intel-ucode.img initrd=\\boot\\initramfs-linux-fallback.img"
+BOOTCONFIG
 
-log "Installing rEFInd and the ext4 driver to the existing ESP without formatting it."
+log "Installing rEFInd Glassy to the existing Windows EFI partition."
 REFIND_SOURCE="$MNT/usr/share/refind"
 REFIND_DIR="$ESP_MNT/EFI/refind"
-[[ -f "$REFIND_SOURCE/refind_x64.efi" ]] || die "The refind package does not contain refind_x64.efi."
+[[ -f "$REFIND_SOURCE/refind_x64.efi" ]] || die "rEFInd EFI binary was not installed."
 EXT4_DRIVER="$(find "$REFIND_SOURCE/drivers_x64" -maxdepth 1 -type f -iname 'ext4_x64.efi' -print -quit 2>/dev/null || true)"
-[[ -n "$EXT4_DRIVER" ]] || die "ext4_x64.efi was not found. rEFInd will not be installed without this driver."
-
+[[ -n "$EXT4_DRIVER" ]] || die "rEFInd ext4 driver is missing."
+if [[ -L "$REFIND_DIR" ]]; then
+    die "EFI/refind is a symbolic link; refusing to write through it."
+fi
+if [[ -e "$REFIND_DIR" && ! -d "$REFIND_DIR" ]]; then
+    die "EFI/refind exists but is not a directory."
+fi
 if [[ -d "$REFIND_DIR" ]]; then
     BACKUP_DIR="$ESP_MNT/EFI/refind-backup-$(date +%Y%m%d-%H%M%S)"
-    log "Existing rEFInd directory found. Creating a backup at $BACKUP_DIR."
     cp -a "$REFIND_DIR" "$BACKUP_DIR"
+    rm -rf -- "$REFIND_DIR"
 fi
-
-# Start from a clean known-good config and only the single ext4 driver needed
-# for OliOS. The old installation remains available in the backup directory.
-[[ -f "$REFIND_SOURCE/refind.conf-sample" ]] || die "refind.conf-sample was not found."
 install -d "$REFIND_DIR"
 install -m 0644 "$REFIND_SOURCE/refind_x64.efi" "$REFIND_DIR/refind_x64.efi"
 install -m 0644 "$REFIND_SOURCE/refind.conf-sample" "$REFIND_DIR/refind.conf"
-
 rm -rf "$REFIND_DIR/drivers_x64" "$REFIND_DIR/icons" "$REFIND_DIR/fonts"
-mkdir -p "$REFIND_DIR/drivers_x64"
+install -d "$REFIND_DIR/drivers_x64"
 install -m 0644 "$EXT4_DRIVER" "$REFIND_DIR/drivers_x64/ext4_x64.efi"
-
-# Copy stock icon/font resources; Glassy supplies its own theme artwork.
 for asset_dir in icons fonts; do
-    [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "The rEFInd package is missing the directory $asset_dir."
+    [[ -d "$REFIND_SOURCE/$asset_dir" ]] || die "rEFInd package is missing $asset_dir."
     cp -a "$REFIND_SOURCE/$asset_dir" "$REFIND_DIR/"
 done
-
 THEME_DIR="$REFIND_DIR/themes/rEFInd-glassy"
-rm -rf "$THEME_DIR"
-mkdir -p "$THEME_DIR"
+install -d "$THEME_DIR"
 cp -a "$THEME_STAGE/." "$THEME_DIR/"
 
-if grep -Eq '^[[:space:]]*extra_kernel_version_strings[[:space:]]' "$REFIND_DIR/refind.conf"; then
-    sed -i -E 's/^[[:space:]]*extra_kernel_version_strings[[:space:]].*/extra_kernel_version_strings linux/' "$REFIND_DIR/refind.conf"
-else
-    printf '\nextra_kernel_version_strings linux\n' >> "$REFIND_DIR/refind.conf"
-fi
-if grep -Eq '^[[:space:]]*timeout[[:space:]]' "$REFIND_DIR/refind.conf"; then
-    sed -i -E 's/^[[:space:]]*timeout[[:space:]].*/timeout 8/' "$REFIND_DIR/refind.conf"
-else
-    printf '\ntimeout 8\n' >> "$REFIND_DIR/refind.conf"
-fi
-if ! grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf"; then
-    printf '\n# OliOS Glassy theme\ninclude themes/rEFInd-glassy/theme.conf\n' >> "$REFIND_DIR/refind.conf"
-fi
-if ! grep -Eq '^[[:space:]]*scanfor[[:space:]]' "$REFIND_DIR/refind.conf"; then
-    printf '\nscanfor internal,external,optical\n' >> "$REFIND_DIR/refind.conf"
-fi
-if grep -Eq '^[[:space:]]*default_selection[[:space:]]' "$REFIND_DIR/refind.conf"; then
-    sed -i -E 's/^[[:space:]]*default_selection[[:space:]].*/default_selection OliOS/' "$REFIND_DIR/refind.conf"
-else
-    printf '\ndefault_selection OliOS\n' >> "$REFIND_DIR/refind.conf"
-fi
+set_refind_option() {
+    local key="$1" value="$2"
+    if grep -Eq "^[[:space:]]*$key[[:space:]]" "$REFIND_DIR/refind.conf"; then
+        sed -i -E "s|^[[:space:]]*$key[[:space:]].*|$key $value|" "$REFIND_DIR/refind.conf"
+    else
+        printf '\n%s %s\n' "$key" "$value" >> "$REFIND_DIR/refind.conf"
+    fi
+}
+set_refind_option timeout 8
+set_refind_option extra_kernel_version_strings 'linux linux-cachyos'
+set_refind_option scanfor 'internal,external,optical'
+set_refind_option default_selection 'OliOS'
+grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf" \
+    || printf '\ninclude themes/rEFInd-glassy/theme.conf\n' >> "$REFIND_DIR/refind.conf"
 
-log "Creating a separate OliOS rEFInd UEFI entry. Existing boot entries are preserved."
-efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" \
-    --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd' --unicode
+log "Removing stale FurrOS/OliOS entries only; all unrelated UEFI entries are preserved."
+while IFS=$'\t' read -r old_id old_label; do
+    [[ "$old_id" =~ ^[0-9A-Fa-f]{4}$ ]] || continue
+    case "${old_label,,}" in
+        *furros*|*furos*|*olios\ refind*) efibootmgr --bootnum "$old_id" --delete-bootnum ;;
+    esac
+done < <(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+(.*)$/\1\t\2/p')
 
-NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\* OliOS rEFInd$/\1/p' | tail -n1)"
-[[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Could not identify the newly created OliOS rEFInd UEFI entry."
+log "Creating an OliOS UEFI entry while preserving every unrelated entry."
+efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --loader '\EFI\refind\refind_x64.efi' --label 'OliOS rEFInd'
+NEW_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*? OliOS rEFInd$/\1/p' | tail -n1)"
+[[ "$NEW_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "Could not identify the new OliOS UEFI entry."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
-[[ -n "$CURRENT_BOOT_ORDER" ]] || die "UEFI did not return the current BootOrder; refusing to overwrite it blindly."
+[[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
 NEW_BOOT_ORDER="$NEW_BOOT_ID"
 IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
 for entry in "${ORDER_ENTRIES[@]}"; do
     [[ -n "$entry" && "${entry^^}" != "${NEW_BOOT_ID^^}" ]] || continue
-    NEW_BOOT_ORDER+=",${entry}"
+    NEW_BOOT_ORDER+=",$entry"
 done
 efibootmgr --bootorder "$NEW_BOOT_ORDER"
-log "OliOS rEFInd is first in UEFI BootOrder; existing boot entries remain in the list."
 
-# Preserve all pre-existing UEFI entries; OliOS adds its own entry only.
+printf 'OliOS initial password: %s\n\nChange it after first login with: passwd\n' "$INITIAL_PASSWORD" \
+    > "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
+chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
+chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
+unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
 
-log "Installing optional OliOS components."
-if (( COMPONENTS_AVAILABLE )); then
-    if ! OLIOS_INSTALL_MAYONNAISE="${OLIOS_INSTALL_MAYONNAISE:-1}" \
-         OLIOS_INSTALL_CAELESTIA_LOCKSCREEN="${OLIOS_INSTALL_CAELESTIA_LOCKSCREEN:-1}" \
-         OLIOS_INSTALL_CAELESTIA_KDE="${OLIOS_INSTALL_CAELESTIA_KDE:-1}" \
-         MAYONNAISE_JOBS="${MAYONNAISE_JOBS:-2}" \
-         OLIOS_CAELESTIA_JOBS="${OLIOS_CAELESTIA_JOBS:-2}" \
-         bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-        warn "One or more optional components failed. The base OliOS installation is intact; see logs under /var/log in the target system."
-    fi
-else
-    warn "Optional components were skipped because the module could not be downloaded before installation."
+log "Installing the prebuilt OliOS components and scheduling Caelestia first-login setup."
+if ! OLIOS_INSTALL_MAYONNAISE=1 MAYONNAISE_JOBS=2 OLIOS_INSTALL_BOTTLES=1 \
+    bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
+    die "A required desktop component failed. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
 fi
 
 mkdir -p "$MNT/var/log"
 cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
 sync
+umount -R "$MNT"
+TARGET_MOUNTED_BY_SCRIPT=0
+sync
 
-ok "OliOS installation completed."
-printf '\nSystem: OliOS\nUser: %s\nRoot partition: %s\nESP: %s (not formatted)\nBootloader: OliOS rEFInd + Glassy\nLog: /var/log/olios-install.log\n' \
-    "$USERNAME" "$TARGET" "$ESP"
-
-if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
-    rm -rf "$WORK_DIR"
-fi
-
-read -r -p "Unmount the partitions and reboot now? [Y/n] " reboot_answer
-case "${reboot_answer,,}" in
-    n|no)
-        KEEP_TARGET_MOUNTS=1
-        log "Leaving the system mounted at /mnt. To finish manually, run: umount -R /mnt"
-        ;;
-    *)
-        sync
-        umount -R "$MNT"
-        reboot
-        ;;
-esac
+ok "OliOS $OLIOS_VERSION installation completed."
+printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : rEFInd Glassy\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP"
+printf '\n[OliOS] Rebooting into OliOS.\n'
+sync
+reboot
