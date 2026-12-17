@@ -76,16 +76,14 @@ log "Synchronizing current Arch, multilib and CachyOS databases."
 pacman -Sy --noconfirm
 TEMP_DIR="$(mktemp -d /tmp/olios-package-resolution.XXXXXX)"
 trap 'rm -rf -- "$TEMP_DIR"' EXIT
-log "Creating a local initramfs virtual provider for Arch kernel dependency resolution."
-PROVIDER_REPO="$TEMP_DIR/olios-local-repo"
+log "Creating and installing a local initramfs provider into the live pacman database."
 PROVIDER_ROOT="$TEMP_DIR/olios-provider-root"
-PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-2-any.pkg.tar.zst"
-mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
-chmod 0755 "$TEMP_DIR" "$PROVIDER_REPO"
+PROVIDER_PKG="$TEMP_DIR/olios-initramfs-provider-1.0-3-any.pkg.tar.zst"
+mkdir -p "$PROVIDER_ROOT"
 cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
 pkgname = olios-initramfs-provider
 pkgbase = olios-initramfs-provider
-pkgver = 1.0-2
+pkgver = 1.0-3
 pkgdesc = Local virtual initramfs dependency provider for OliOS kernels
 url = https://github.com/Oliray-ka/FOR-ME
 builddate = $(date +%s)
@@ -96,15 +94,10 @@ license = custom
 provides = initramfs
 PKGINFO
 bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG"
-command -v repo-add >/dev/null 2>&1 || die "repo-add is missing."
-repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG"
-[[ -s "$PROVIDER_REPO/olios-local.db.tar.gz" ]] || die "repo-add did not create its database archive."
-ln -sfn "olios-local.db.tar.gz" "$PROVIDER_REPO/olios-local.db"
-[[ -r "$PROVIDER_REPO/olios-local.db" ]] || die "The local pacman database link is missing."
-printf "\n[olios-local]\nServer = file://%s\nSigLevel = Optional TrustAll\n" "$PROVIDER_REPO" >> /etc/pacman.conf
-pacman -Sy --noconfirm
-bsdtar -xOf "$PROVIDER_PKG" .PKGINFO | grep -Fxq "provides = initramfs" || die "Local provider metadata is invalid."
-
+pacman -U --noconfirm "$PROVIDER_PKG" || die "Could not register the local initramfs provider in live pacman."
+PROVIDER_INFO="$(pacman -Qi olios-initramfs-provider)"
+PROVIDER_PROVIDES="$(awk -F: '$1 ~ /^Provides[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$PROVIDER_INFO")"
+[[ "$PROVIDER_PROVIDES" == "initramfs" ]] || die "The installed local provider does not advertise initramfs."
 
 log "Downloading only Happ metadata to include its real runtime dependencies."
 HAPP_URL="https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.17/Happ.linux.x64.pkg.tar.zst"
@@ -124,29 +117,27 @@ if (( ${#HAPP_DEPENDENCIES[@]} )); then
     mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
 fi
 
-log "Resolving the exact package array from install.sh with the local initramfs provider."
+log "Resolving the pacstrap and kernel package arrays from install.sh."
 mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
-(( ${#PACKAGES[@]} > 0 )) || die "Could not extract PACKAGES array from install.sh."
+mapfile -t KERNEL_PACKAGES < <(sed -n '/^KERNEL_PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
+(( ${#PACKAGES[@]} > 0 && ${#KERNEL_PACKAGES[@]} == 4 )) || die "Could not extract the two OliOS package arrays."
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
-CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
-if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" > "$TEMP_DIR/package-plan.txt" 2> "$TEMP_DIR/package-resolution.err"; then
+if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${KERNEL_PACKAGES[@]}" > "$TEMP_DIR/package-plan.txt" 2> "$TEMP_DIR/package-resolution.err"; then
     printf '\\n[PackageResolution] pacman reported the following resolver output:\\n' >&2
     cat "$TEMP_DIR/package-resolution.err" >&2
     printf '\\n[PackageResolution] Requested package tokens:\\n' >&2
-    printf '  %s\\n' "${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" >&2
+    printf '  %s\\n' "${PACKAGES[@]}" "${KERNEL_PACKAGES[@]}" >&2
     die "pacman could not resolve the complete OliOS package set."
 fi
 (( $(wc -l < "$TEMP_DIR/package-plan.txt") > 0 )) || die "pacman returned an empty package plan."
 
-MKINITCPIO_INFO="$(pacman -Si mkinitcpio)"
-MKINITCPIO_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
-MKINITCPIO_PROVIDES="$(awk -F: '$1 ~ /^Provides[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
-[[ "$MKINITCPIO_REPOSITORY" == "olios-local" ]] || die "The local initramfs provider package is not active (repository: $MKINITCPIO_REPOSITORY)."
-[[ "$MKINITCPIO_PROVIDES" == "initramfs" ]] || die "The local provider package does not provide initramfs (got: $MKINITCPIO_PROVIDES)."
+PROVIDER_INFO="$(pacman -Qi olios-initramfs-provider)"
+PROVIDER_PROVIDES="$(awk -F: '$1 ~ /^Provides[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$PROVIDER_INFO")"
+[[ "$PROVIDER_PROVIDES" == "initramfs" ]] || die "Installed provider does not provide initramfs (got: $PROVIDER_PROVIDES)."
 KERNEL_INFO="$(pacman -Si linux-cachyos)"
 KERNEL_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
 KERNEL_ARCH="$(awk -F: '$1 ~ /^Architecture[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
 [[ "$KERNEL_REPOSITORY" == "cachyos-v3" ]] || die "linux-cachyos did not resolve from the CachyOS v3 repository (got: $KERNEL_REPOSITORY)."
 [[ "$KERNEL_ARCH" == "x86_64_v3" ]] || die "linux-cachyos is not the x86_64_v3 build (got: $KERNEL_ARCH)."
-ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; CachyOS local provider supplies initramfs and linux-cachyos is x86_64_v3."
-printf "\nPackage resolution passed. Nothing was installed or written to a disk.\n"
+ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; Installed local provider supplies initramfs and linux-cachyos is x86_64_v3."
+printf "\nPackage resolution passed. Only the local metadata provider was installed in this ephemeral Arch container.\n"
