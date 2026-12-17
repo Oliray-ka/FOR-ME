@@ -100,7 +100,13 @@ mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1
 (( ${#PACKAGES[@]} > 0 )) || die "Could not extract PACKAGES array from install.sh."
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
 CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
-pacman -Sp --print-format '%n' -- "${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" > "$TEMP_DIR/package-plan.txt" || die "pacman could not resolve the complete OliOS package set."
+if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" > "$TEMP_DIR/package-plan.txt" 2> "$TEMP_DIR/package-resolution.err"; then
+    printf '\\n[PackageResolution] pacman reported the following resolver output:\\n' >&2
+    cat "$TEMP_DIR/package-resolution.err" >&2
+    printf '\\n[PackageResolution] Requested package tokens:\\n' >&2
+    printf '  %s\\n' "${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" >&2
+    die "pacman could not resolve the complete OliOS package set."
+fi
 (( $(wc -l < "$TEMP_DIR/package-plan.txt") > 0 )) || die "pacman returned an empty package plan."
 
 KERNEL_INFO="$(pacman -Si linux-cachyos)"
