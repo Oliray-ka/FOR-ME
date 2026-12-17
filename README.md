@@ -1,4 +1,4 @@
-# OliOS 0.3.8
+# OliOS 0.3.9
 
 OliOS is a private Arch Linux installation profile for one desktop PC. This is **not** a general-purpose installer.
 
@@ -18,7 +18,7 @@ The installer checks the device model, filesystem, partition size, GPT layout, s
 Boot the official Arch Linux ISO in UEFI mode, disable Secure Boot, establish an internet connection, then run:
 
 ```bash
-curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
+curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh
 ```
 
 The install is intentionally non-interactive. It formats **only** `/dev/nvme0n1p2` as ext4, mounts the existing `/dev/nvme0n1p3` EFI partition without formatting, and automatically reboots after success. Do not run it on a different computer or after changing the disk layout.
@@ -26,7 +26,7 @@ The install is intentionally non-interactive. It formats **only** `/dev/nvme0n1p
 To perform the complete package, network, CPU and EFI preflight without formatting:
 
 ```bash
-curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh --dry-run
+curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh --dry-run
 ```
 
 The preflight resolves the complete pacman package set and downloads the checksum-pinned Happ, Thorium and Arduino installers before the target partition is erased. Pacman package archives are downloaded by pacstrap after the root partition is formatted; pacstrap seeds the target with the already-verified Arch and CachyOS signing keys from the live environment.
