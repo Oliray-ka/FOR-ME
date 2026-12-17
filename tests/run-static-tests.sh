@@ -36,7 +36,7 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.9 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.3.10 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -49,7 +49,10 @@ EFI_MOUNT_LINE="$(grep -nF 'mount "$ESP" "$ESP_MNT"' "$INSTALLER" | cut -d: -f1)
 [[ -n "$ROOT_MOUNT_LINE" && -n "$EFI_DIR_LINE" && -n "$EFI_MOUNT_LINE" && "$ROOT_MOUNT_LINE" -lt "$EFI_DIR_LINE" && "$EFI_DIR_LINE" -lt "$EFI_MOUNT_LINE" ]] || fail "EFI mountpoint must be created after mounting root"
 grep -Fq 'PACKAGES+=("${HAPP_DEPENDENCIES[@]}")' "$INSTALLER" || fail "Happ dependencies are not added to the target package list"
 grep -Fq 'FATAL: /efi is not mounted from the dedicated OliOS EFI UUID' "$INSTALLER" || fail "GRUB can run without verifying the dedicated EFI UUID"
-grep -Fq 'TARGET_UUID="$(blkid -s UUID -o value "$TARGET")"' "$INSTALLER" || fail "Root filesystem UUID is not captured before formatting"
+grep -Fq 'TARGET_EXISTING_UUID="$(blkid -s UUID -o value "$TARGET")"' "$INSTALLER" || fail "Existing root filesystem UUID is not checked before formatting"
+ROOT_FORMAT_LINE="$(grep -nF 'mkfs.ext4 -F -L OliOS' "$INSTALLER" | cut -d: -f1)"
+ROOT_UUID_REFRESH_LINE="$(grep -nF 'TARGET_UUID="$(blkid -s UUID -o value "$TARGET")"' "$INSTALLER" | cut -d: -f1)"
+[[ -n "$ROOT_FORMAT_LINE" && -n "$ROOT_UUID_REFRESH_LINE" && "$ROOT_FORMAT_LINE" -lt "$ROOT_UUID_REFRESH_LINE" ]] || fail "New root filesystem UUID must be captured after mkfs.ext4"
 grep -Fq 'The verified root UUID is missing from fstab at /' "$INSTALLER" || fail "fstab does not verify the root UUID"
 grep -Fq 'The verified dedicated EFI UUID is missing from fstab at /efi' "$INSTALLER" || fail "fstab does not verify the dedicated EFI UUID"
 grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$INSTALLER" || fail "Wrong fixed root target"
