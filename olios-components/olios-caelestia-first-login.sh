@@ -59,25 +59,12 @@ export CAELESTIA_BUILD_JOBS=2
 export CMAKE_BUILD_PARALLEL_LEVEL=2
 export APPLY_DARKLY=false
 export INSTALL_KVANTUM=false
-export INSTALL_FISH=true
+export INSTALL_FISH=false
 export INSTALL_SDDM=false
 export INSTALL_THUNAR=false
 export INSTALL_SPICETIFY=false INSTALL_DISCORD=false INSTALL_TODOIST=false
 export INSTALL_FIREFOX_THEME=false
 export APPLY_LOCKSCREEN=true
-
-# Install the optional Caelestia CAVA SDK through the upstream release verifier.
-# Its GitHub release digest is resolved at download time; unverified archives are refused.
-source "$BUNDLE_DIR/scripts/lib/privileges.sh"
-source "$BUNDLE_DIR/scripts/lib/toolchain.sh"
-if ! cava_sdk_installed; then
-    log "Installing the verified CAVA SDK for the Caelestia audio visualizer."
-    if install_cava_sdk arch; then
-        log "CAVA SDK installed and verified."
-    else
-        log "CAVA SDK unavailable; Caelestia will build without the optional audio visualizer provider."
-    fi
-fi
 
 log "Deploying the upstream KDE configuration and building the Caelestia shell (two jobs max)."
 bash "$BUNDLE_DIR/scripts/02a-submodules.sh"
