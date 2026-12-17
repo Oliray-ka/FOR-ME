@@ -240,7 +240,6 @@ while IFS= read -r part; do
     [[ -b "$part" ]] || continue
     [[ "$(lsblk -dnro PARTTYPE "$part" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || continue
     [[ "$(lsblk -dnro FSTYPE "$part" | tr -d '[:space:]')" == "vfat" ]] || continue
-    partition_is_mounted "$part" && continue
     if esp_has_windows_bootloader "$part"; then
         parent="$(lsblk -dnro PKNAME "$part" | tr -d '[:space:]')"
         if [[ "$parent" == "$DISK_NAME" ]]; then ESP_SAME_DISK+=("$part"); else ESP_OTHER_DISK+=("$part"); fi
@@ -258,7 +257,10 @@ elif (( ${#ESP_OTHER_DISK[@]} > 1 )); then
 else
     die "No EFI System Partition containing Windows Boot Manager was found."
 fi
-partition_is_mounted "$ESP" && die "The selected Windows EFI partition is already mounted elsewhere."
+WINDOWS_ESP_MOUNT="$(findmnt -rn -S "$ESP" -o TARGET 2>/dev/null | head -n1 || true)"
+if [[ -n "$WINDOWS_ESP_MOUNT" ]]; then
+    umount "$WINDOWS_ESP_MOUNT" || die "Could not safely unmount the Windows EFI partition after inspection."
+fi
 ESP_PARTNUM="$(lsblk -dnro PARTN "$ESP" | tr -d '[:space:]')"
 ESP_DISK_NAME="$(lsblk -dnro PKNAME "$ESP" | tr -d '[:space:]')"
 ESP_DISK="/dev/$ESP_DISK_NAME"
