@@ -115,18 +115,14 @@ fi
 (( $(wc -l < "$TEMP_DIR/package-plan.txt") > 0 )) || die "pacman returned an empty package plan."
 
 MKINITCPIO_INFO="$(pacman -Si mkinitcpio)"
-grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos
-grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos-v3$' <<<"$KERNEL_INFO" || die "linux-cachyos did not resolve from the CachyOS v3 repository."
-grep -Eq '^Architecture[[:space:]]*:[[:space:]]*x86_64_v3$' <<<"$KERNEL_INFO" || die "linux-cachyos is not the x86_64_v3 build."
-ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; mkinitcpio provides initramfs and linux-cachyos is the signed x86_64_v3 build."
-printf '\nPackage resolution passed. Nothing was installed or written to a disk.\n' <<<"$MKINITCPIO_INFO" || die "mkinitcpio did not resolve from the CachyOS stable repository."
-grep -Eq '^Provides[[:space:]]*:[[:space:]]*initramfs
-grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos-v3$' <<<"$KERNEL_INFO" || die "linux-cachyos did not resolve from the CachyOS v3 repository."
-grep -Eq '^Architecture[[:space:]]*:[[:space:]]*x86_64_v3$' <<<"$KERNEL_INFO" || die "linux-cachyos is not the x86_64_v3 build."
-ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; linux-cachyos is the signed x86_64_v3 build."
-printf '\nPackage resolution passed. Nothing was installed or written to a disk.\n' <<<"$MKINITCPIO_INFO" || die "Selected mkinitcpio package does not provide the required initramfs virtual dependency."
+MKINITCPIO_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
+MKINITCPIO_PROVIDES="$(awk -F: '$1 ~ /^Provides[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
+[[ "$MKINITCPIO_REPOSITORY" == "cachyos" ]] || die "mkinitcpio did not resolve from the CachyOS stable repository (got: $MKINITCPIO_REPOSITORY)."
+[[ "$MKINITCPIO_PROVIDES" == "initramfs" ]] || die "Selected mkinitcpio package does not provide initramfs (got: $MKINITCPIO_PROVIDES)."
 KERNEL_INFO="$(pacman -Si linux-cachyos)"
-grep -Eq '^Repository[[:space:]]*:[[:space:]]*cachyos-v3$' <<<"$KERNEL_INFO" || die "linux-cachyos did not resolve from the CachyOS v3 repository."
-grep -Eq '^Architecture[[:space:]]*:[[:space:]]*x86_64_v3$' <<<"$KERNEL_INFO" || die "linux-cachyos is not the x86_64_v3 build."
-ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; linux-cachyos is the signed x86_64_v3 build."
-printf '\nPackage resolution passed. Nothing was installed or written to a disk.\n'
+KERNEL_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
+KERNEL_ARCH="$(awk -F: '$1 ~ /^Architecture[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
+[[ "$KERNEL_REPOSITORY" == "cachyos-v3" ]] || die "linux-cachyos did not resolve from the CachyOS v3 repository (got: $KERNEL_REPOSITORY)."
+[[ "$KERNEL_ARCH" == "x86_64_v3" ]] || die "linux-cachyos is not the x86_64_v3 build (got: $KERNEL_ARCH)."
+ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; CachyOS mkinitcpio provides initramfs and linux-cachyos is x86_64_v3."
+printf "\nPackage resolution passed. Nothing was installed or written to a disk.\n"
