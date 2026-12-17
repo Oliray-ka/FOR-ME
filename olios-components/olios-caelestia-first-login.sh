@@ -95,6 +95,25 @@ fi
 bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
 bash "$BUNDLE_DIR/scripts/10-autostart.sh"
 
+log "Applying OliOS cursor defaults and Russian Mayonnaise locale."
+kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme breeze-dark
+kwriteconfig6 --file kcminputrc --group Mouse --key cursorSize 24
+for gtk_version in 3.0 4.0; do
+    gtk_settings="$HOME/.config/gtk-$gtk_version/settings.ini"
+    install -d -m 0755 "$(dirname "$gtk_settings")"
+    touch "$gtk_settings"
+    if grep -q '^\\[Settings\\]' "$gtk_settings"; then
+        sed -i '/^\\[Settings\\]/a gtk-cursor-theme-name=breeze-dark\\ngtk-cursor-theme-size=24' "$gtk_settings"
+    else
+        printf '\\n[Settings]\\ngtk-cursor-theme-name=breeze-dark\\ngtk-cursor-theme-size=24\\n' >> "$gtk_settings"
+    fi
+done
+install -d -m 0755 "$HOME/.config/environment.d"
+printf 'MAYO_LANGUAGE=ru\\n' > "$HOME/.config/environment.d/50-olios-mayonnaise.conf"
+export MAYO_LANGUAGE=ru
+systemctl --user import-environment MAYO_LANGUAGE || true
+dbus-update-activation-environment --systemd MAYO_LANGUAGE 2>/dev/null || true
+
 # OliOS has 8 GiB of RAM and no physical performance benchmark for this GPU/desktop.
 # Keep Caelestia animations, but disable expensive background blur by default.
 # The user can enable blur later in Caelestia after checking real-world performance.
