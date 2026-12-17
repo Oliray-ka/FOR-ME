@@ -529,79 +529,10 @@ if [[ -d /efi/EFI/OliOS ]]; then
     cp -a /efi/EFI/OliOS "/efi/EFI/OliOS-backup-$(date +%Y%m%d-%H%M%S)"
 fi
 
-# Remove only stale OliOS/FurrOS entries before GRUB creates its new NVRAM entry.
-while IFS=grub-mkconfig -o /boot/grub/grub.cfg
-grep -Fq 'Windows Boot Manager' /boot/grub/grub.cfg
-grep -Fq 'linux-cachyos' /boot/grub/grub.cfg
-grep -Fq 'vmlinuz-linux' /boot/grub/grub.cfg
-
-# No ZRAM, passwordless sudo, empty account password, or unrelated hardware drivers.
-CHROOT
-
-# Copy only saved Wi-Fi profiles with root-only permissions. Both sources are optional.
-if [[ -d /var/lib/iwd ]]; then
-    shopt -s nullglob
-    IWD_PROFILES=(/var/lib/iwd/*.psk /var/lib/iwd/*.open /var/lib/iwd/*.8021x)
-    if (( ${#IWD_PROFILES[@]} )); then
-        install -d -m 0700 -o root -g root "$MNT/var/lib/iwd"
-        for profile in "${IWD_PROFILES[@]}"; do
-            [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
-        done
-    fi
-    shopt -u nullglob
-fi
-if [[ -d /etc/NetworkManager/system-connections ]]; then
-    shopt -s nullglob
-    NM_PROFILES=(/etc/NetworkManager/system-connections/*.nmconnection)
-    if (( ${#NM_PROFILES[@]} )); then
-        install -d -m 0700 -o root -g root "$MNT/etc/NetworkManager/system-connections"
-        for profile in "${NM_PROFILES[@]}"; do
-            [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
-        done
-    fi
-    shopt -u nullglob
-fi
-
-log "Verifying the GRUB UEFI entry created by grub-install."
-GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS$/\1/p' | tail -n1)"
-[[ "$GRUB_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "grub-install did not create an OliOS UEFI entry."
-CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
-[[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
-NEW_BOOT_ORDER="$GRUB_BOOT_ID"
-IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
-for entry in "${ORDER_ENTRIES[@]}"; do
-    [[ -n "$entry" && "${entry^^}" != "${GRUB_BOOT_ID^^}" ]] || continue
-    NEW_BOOT_ORDER+=",$entry"
-done
-efibootmgr --bootorder "$NEW_BOOT_ORDER"
-
-printf 'OliOS initial password: %s\n\nChange it after first login with: passwd\n' "$INITIAL_PASSWORD" \
-    > "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
-
-log "Installing the prebuilt OliOS components and scheduling Caelestia first-login setup."
-if ! OLIOS_INSTALL_MAYONNAISE=1 MAYONNAISE_JOBS=2 OLIOS_INSTALL_BOTTLES=1 \
-    bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-    die "A required desktop component failed. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
-fi
-
-mkdir -p "$MNT/var/log"
-cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
-sync
-umount -R "$MNT"
-TARGET_MOUNTED_BY_SCRIPT=0
-sync
-
-ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$THORIUM_VERSION"
-printf '\n[OliOS] Rebooting into OliOS.\n'
-sync
-reboot
-\t' read -r old_id old_label; do
+# Remove obsolete Linux boot entries before installing a fresh GRUB entry.
+while IFS=$'\t' read -r old_id old_label; do
     [[ "$old_id" =~ ^[0-9A-Fa-f]{4}$ ]] || continue
-    case "${old_label,,}" in
+    case "\${old_label,,}" in
         *furros*|*furos*|*olios\ refind*|*olios\ grub*|olios)
             efibootmgr --bootnum "$old_id" --delete-bootnum
             ;;
@@ -621,9 +552,9 @@ CHROOT
 if [[ -d /var/lib/iwd ]]; then
     shopt -s nullglob
     IWD_PROFILES=(/var/lib/iwd/*.psk /var/lib/iwd/*.open /var/lib/iwd/*.8021x)
-    if (( ${#IWD_PROFILES[@]} )); then
+    if (( \${#IWD_PROFILES[@]} )); then
         install -d -m 0700 -o root -g root "$MNT/var/lib/iwd"
-        for profile in "${IWD_PROFILES[@]}"; do
+        for profile in "\${IWD_PROFILES[@]}"; do
             [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
         done
     fi
@@ -632,9 +563,9 @@ fi
 if [[ -d /etc/NetworkManager/system-connections ]]; then
     shopt -s nullglob
     NM_PROFILES=(/etc/NetworkManager/system-connections/*.nmconnection)
-    if (( ${#NM_PROFILES[@]} )); then
+    if (( \${#NM_PROFILES[@]} )); then
         install -d -m 0700 -o root -g root "$MNT/etc/NetworkManager/system-connections"
-        for profile in "${NM_PROFILES[@]}"; do
+        for profile in "\${NM_PROFILES[@]}"; do
             [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
         done
     fi
@@ -648,8 +579,8 @@ CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]
 [[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
 NEW_BOOT_ORDER="$GRUB_BOOT_ID"
 IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
-for entry in "${ORDER_ENTRIES[@]}"; do
-    [[ -n "$entry" && "${entry^^}" != "${GRUB_BOOT_ID^^}" ]] || continue
+for entry in "\${ORDER_ENTRIES[@]}"; do
+    [[ -n "$entry" && "\${entry^^}" != "\${GRUB_BOOT_ID^^}" ]] || continue
     NEW_BOOT_ORDER+=",$entry"
 done
 efibootmgr --bootorder "$NEW_BOOT_ORDER"
