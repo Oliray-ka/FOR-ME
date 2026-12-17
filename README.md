@@ -29,17 +29,18 @@ To perform the complete package, network, CPU and EFI preflight without formatti
 curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh --dry-run
 ```
 
-The preflight downloads the target package set to the Arch live cache so missing packages and signature failures are detected before the target partition is erased.
+The preflight resolves and downloads the complete target package set (including the signed CachyOS kernel) to the Arch live cache before the target partition is erased. The CachyOS key is then imported into the new system before its kernel package is installed.
 
 ## Included system
 
 - Arch Linux x86_64 with KDE Plasma 6 on Wayland and KWin.
 - `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Only the signed CachyOS v3 kernel repository is added; the Arch package manager remains unchanged.
 - rEFInd with the pinned Glassy theme. The existing Windows EFI files are backed up where needed and retained; existing unrelated UEFI entries are preserved.
-- Caelestia KDE port, including its shell and lock-screen greeter, built automatically at the first Plasma login. It does not install a Hyprland session.
+- Caelestia KDE port, including its wallpaper pack, shell and lock-screen greeter, set up automatically at the first Plasma login. A compatible upstream prebuilt is preferred; a source build is the fallback and is limited to two jobs. It stays inside the existing Plasma/KWin session and does not install a Hyprland session.
 - Russian Mayonnaise application suite as a native pacman package.
 - Bottles Flatpak integration and `paru` AUR helper. No other AUR packages are installed automatically.
-- Flatpak with Flathub, PipeWire, NetworkManager+iwd, AMD Mesa/Vulkan stack, Intel microcode, fstrim and power-profiles-daemon.
+- Flatpak and Flathub are configured by a retrying first-boot system service after D-Bus and network are available; that service then installs Bottles. It does not try to use Flatpak's system helper inside `arch-chroot`.
+- PipeWire, NetworkManager+iwd, AMD Mesa/Vulkan stack, Intel microcode, fstrim and power-profiles-daemon.
 
 ZRAM is not enabled. Firefox is not installed. Thorium is currently withheld rather than installing the stale AUR binary recipe (M138) or an unverified download; a supported current Linux build can be added when upstream publishes one.
 
