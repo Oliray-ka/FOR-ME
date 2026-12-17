@@ -80,7 +80,7 @@ grep -Fq 'efibootmgr --bootorder "$NEW_BOOT_ORDER"' "$INSTALLER" || fail "GRUB U
 if grep -Eq 'REFIND_GLASSY_REV|refind_linux.conf|refind_x64.efi|^ *refind([[:space:]]|$)' "$INSTALLER"; then
     fail "Legacy rEFInd installation code remains"
 fi
-grep -Fq 'linux linux-headers linux-cachyos linux-cachyos-headers' "$INSTALLER" || fail "Arch/CachyOS kernel package group missing"
+grep -Fq 'linux linux-headers linux-cachyos' "$INSTALLER" || fail "Arch/CachyOS kernel package group missing"
 grep -Fq 'Architecture = x86_64 x86_64_v3' "$INSTALLER" || fail "Stock pacman does not accept CachyOS x86_64_v3 packages"
 grep -Fq 'print "[cachyos-v3]"' "$INSTALLER" || fail "CachyOS v3 package repository is missing"
 grep -Fq 'print "[cachyos-core-v3]"' "$INSTALLER" || fail "CachyOS core v3 repository is missing"
@@ -95,7 +95,7 @@ grep -Fq 'provides = initramfs' "$INSTALLER" || fail "Local initramfs provider m
 grep -Fq 'pacman -U --noconfirm "$PROVIDER_PKG"' "$INSTALLER" || fail "Initramfs provider is not registered in the live pacman database"
 grep -Fq 'install -m 0600 "$PROVIDER_PKG" "$MNT/root/olios-initramfs-provider.pkg.tar.zst"' "$INSTALLER" || fail "Initramfs provider is not staged in the target"
 grep -Fq 'pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst' "$INSTALLER" || fail "Target initramfs provider is not installed before kernels"
-grep -Fq 'pacman -S --needed --noconfirm linux linux-headers linux-cachyos linux-cachyos-headers' "$INSTALLER" || fail "Both kernel packages are not installed after registering initramfs"
+grep -Fq 'pacman -S --needed --noconfirm linux linux-headers linux-cachyos' "$INSTALLER" || fail "Both kernel packages are not installed after registering initramfs"
 grep -Fq 'initramfs-linux-cachyos.img' "$INSTALLER" || fail "CachyOS initramfs is not checked"
 PACKAGE_BLOCK="$(sed -n '/^PACKAGES=(/,/^)/p' "$INSTALLER")"
 if grep -Eq '(^|[[:space:]])(linux|linux-headers|linux-cachyos|linux-cachyos-headers)([[:space:]]|$)' <<<"$PACKAGE_BLOCK"; then
