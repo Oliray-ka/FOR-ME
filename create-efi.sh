@@ -38,10 +38,11 @@ is_mounted() {
 is_mounted "$ROOT_PART" && die "p2 is mounted. Reboot into Arch ISO and try again."
 is_mounted "$GAMES_PART" && die "p1 is mounted. Unmount it before continuing."
 
-PART_TABLE="$(sfdisk --json "$DISK")" || die "Cannot read GPT."
-PART_COUNT="$(jq '[.partitiontable.partitions[]] | length' <<<"$PART_TABLE")"
-ROOT_START="$(jq -r --arg n "$ROOT_PART" '.partitiontable.partitions[] | select(.node == $n) | .start' <<<"$PART_TABLE")"
-ROOT_SIZE="$(jq -r --arg n "$ROOT_PART" '.partitiontable.partitions[] | select(.node == $n) | .size' <<<"$PART_TABLE")"
+PART_DUMP="$(sfdisk --dump "$DISK")" || die "Cannot read GPT."
+PART_COUNT="$(grep -Ec "^$DISK"'p[0-9]+[[:space:]]*:' <<<"$PART_DUMP" || true)"
+ROOT_LINE="$(grep -F "$ROOT_PART :" <<<"$PART_DUMP" || true)"
+[[ -n "$ROOT_LINE" ]] || die "Cannot find p2 in the partition table."
+read -r ROOT_START ROOT_SIZE < <(sed -E 's/.*start=([0-9]+),[[:space:]]*size=([0-9]+).*/\1 \2/' <<<"$ROOT_LINE")
 [[ "$ROOT_START" =~ ^[0-9]+$ && "$ROOT_SIZE" =~ ^[0-9]+$ ]] || die "Cannot read p2 geometry."
 DISK_SECTORS="$(blockdev --getsz "$DISK")"
 (( $(blockdev --getss "$DISK") == SECTOR_SIZE )) || die "Unexpected logical sector size."
