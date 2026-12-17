@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.6 — private hardware profile
+# OliOS installer 0.3.7 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.6"
+OLIOS_VERSION="0.3.7"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -372,7 +372,8 @@ PACKAGES=(
     platformio-core platformio-core-udev esptool arduino-cli avrdude openocd
     usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
 )
-ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" "${HAPP_DEPENDENCIES[@]}")
+PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
+ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
 pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
     || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
 (( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
@@ -417,9 +418,12 @@ TIMEZONE="$EXPECTED_TIMEZONE"
 log "Formatting only $TARGET as ext4."
 wipefs --all --force "$TARGET"
 mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
-mkdir -p "$MNT" "$ESP_MNT"
+# Mount root before creating its EFI mountpoint: mounting /mnt hides
+# any /mnt/efi directory created in the live environment.
+mkdir -p "$MNT"
 mount "$TARGET" "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=1
+mkdir -p "$ESP_MNT"
 # pacstrap -c reads the live pacman cache path. Redirect it to the NVMe root
 # filesystem so package archives never fill the Arch ISO's RAM-backed overlay.
 mkdir -p "$MNT/var/cache/pacman/pkg" /var/cache/pacman/pkg
