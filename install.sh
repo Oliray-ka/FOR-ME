@@ -15,9 +15,6 @@ CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
 THORIUM_VERSION="158.0.8127.41"
 THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
 THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"
-HAPP_VERSION="4.8.17"
-HAPP_URL="https://github.com/Happ-proxy/happ-desktop/releases/download/4.8.17/Happ.linux.x64.pkg.tar.zst"
-HAPP_SHA256="368182f972e385f37627a16c1259be747d8bd23896eb37b88a564c537eb0fcf1"
 ARDUINO_IDE_VERSION="2.3.11"
 ARDUINO_IDE_URL="https://github.com/arduino/arduino-ide/releases/download/2.3.11/arduino-ide_2.3.11_Linux_64bit.AppImage"
 ARDUINO_IDE_SHA256="f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"
@@ -309,32 +306,6 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 ok "Dedicated OliOS EFI verified: $ESP (512 MiB)."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
-log "Downloading and verifying Happ and Arduino IDE before formatting."
-
-HAPP_STAGE="$WORK_DIR/Happ.linux.x64.pkg.tar.zst"
-curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$HAPP_URL" -o "$HAPP_STAGE" \
-    || die "Could not download Happ. No partition has been formatted."
-HAPP_ACTUAL_SHA256="$(sha256sum "$HAPP_STAGE" | awk '{print $1}')"
-[[ "$HAPP_ACTUAL_SHA256" == "$HAPP_SHA256" ]] || die "Happ SHA-256 mismatch. No partition has been formatted."
-bsdtar -tf "$HAPP_STAGE" > "$WORK_DIR/happ-package-files.txt" || die "Could not inspect the Happ package archive."
-HAPP_PKGINFO_ENTRY="$(awk '/(^|\/)\.PKGINFO$/ {print; exit}' "$WORK_DIR/happ-package-files.txt")"
-[[ -n "$HAPP_PKGINFO_ENTRY" ]] || die "The Happ package has no .PKGINFO metadata."
-bsdtar -xOf "$HAPP_STAGE" "$HAPP_PKGINFO_ENTRY" > "$WORK_DIR/happ.PKGINFO" \
-    || die "Could not read the Happ package metadata."
-HAPP_PKG_NAME="$(sed -n 's/^pkgname = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
-HAPP_PKG_ARCH="$(sed -n 's/^arch = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
-[[ "$HAPP_PKG_NAME" =~ ^[a-z0-9][a-z0-9@._+-]*$ && ( "$HAPP_PKG_ARCH" == "x86_64" || "$HAPP_PKG_ARCH" == "any" ) ]] \
-    || die "The downloaded Happ archive is not a valid x86_64 Arch package."
-HAPP_DEPENDENCIES=()
-while IFS= read -r dependency; do
-    package="${dependency%%[<=>]*}"
-    [[ "$package" =~ ^[a-zA-Z0-9@._+-]+$ ]] || die "Invalid Happ dependency in package metadata."
-    HAPP_DEPENDENCIES+=("$package")
-done < <(sed -n 's/^depend = //p' "$WORK_DIR/happ.PKGINFO")
-if (( ${#HAPP_DEPENDENCIES[@]} )); then
-    mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
-fi
-
 ARDUINO_IDE_STAGE="$WORK_DIR/Arduino-IDE.AppImage"
 curl -fL --retry 3 --connect-timeout 15 --max-time 1200 "$ARDUINO_IDE_URL" -o "$ARDUINO_IDE_STAGE" \
     || die "Could not download Arduino IDE. No partition has been formatted."
@@ -372,7 +343,7 @@ PACKAGES=(
     platformio-core platformio-core-udev esptool arduino-cli avrdude openocd
     usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
 )
-ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}" "${HAPP_DEPENDENCIES[@]}")
+ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
 pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
     || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
 (( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
@@ -498,7 +469,6 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 [[ -n "$ESP_UUID" ]] || die "Could not read the new OliOS EFI UUID."
 cp /etc/pacman.conf "$MNT/etc/pacman.conf"
 cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
-install -m 0600 "$HAPP_STAGE" "$MNT/root/olios-happ.pkg.tar.zst"
 
 log "Generating fstab; the dedicated OliOS EFI partition is mounted at /efi."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
@@ -574,8 +544,6 @@ pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
-pacman -U --noconfirm /root/olios-happ.pkg.tar.zst
-rm -f /root/olios-happ.pkg.tar.zst
 
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
