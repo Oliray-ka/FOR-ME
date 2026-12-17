@@ -20,7 +20,6 @@ pacman -Syu --needed --noconfirm archlinux-keyring curl libarchive ca-certificat
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
-CACHYOS_STABLE_REPO_BASE="https://mirror.cachyos.org/repo/x86_64/cachyos"
 log "Fetching and verifying the official CachyOS signing key."
 pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com
 CACHYOS_ACTUAL_FINGERPRINT="$(gpg --homedir /etc/pacman.d/gnupg --with-colons --fingerprint "$CACHYOS_KEY" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
@@ -39,7 +38,7 @@ if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
 fi
 
 PACMAN_CONF_TMP="$(mktemp /tmp/olios-pacman-conf.XXXXXX)"
-if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" -v cachyos_stable_base="$CACHYOS_STABLE_REPO_BASE" '
+if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
     BEGIN { skip_repo = 0; inserted = 0 }
     /^\[[^]]+\]$/ {
         section = $0
@@ -61,10 +60,6 @@ if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" -v cachyos_stable_base="$CACHYOS_S
             print "Server = " cachyos_base "/cachyos-extra-v3"
             print "SigLevel = Required DatabaseOptional"
             print ""
-            print "[cachyos]"
-            print "Server = " cachyos_stable_base
-            print "SigLevel = Required DatabaseOptional"
-            print ""
             inserted = 1
         }
     }
@@ -79,6 +74,32 @@ rm -f "$PACMAN_CONF_TMP"
 
 log "Synchronizing current Arch, multilib and CachyOS databases."
 pacman -Sy --noconfirm
+log "Creating a local initramfs virtual provider for Arch kernel dependency resolution."
+PROVIDER_REPO="$TEMP_DIR/olios-local-repo"
+PROVIDER_ROOT="$TEMP_DIR/olios-provider-root"
+PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-1-any.pkg.tar.zst"
+mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
+cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
+pkgname = olios-initramfs-provider
+pkgbase = olios-initramfs-provider
+pkgver = 1.0-1
+pkgdesc = Local virtual initramfs dependency provider for OliOS kernels
+url = https://github.com/Oliray-ka/FOR-ME
+builddate = $(date +%s)
+packager = OliOS
+size = 0
+arch = any
+license = custom
+depend = mkinitcpio
+provides = initramfs
+PKGINFO
+bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG"
+command -v repo-add >/dev/null 2>&1 || die "repo-add is missing."
+repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG"
+printf "\n[olios-local]\nServer = file://%s\nSigLevel = Optional TrustAll\n" "$PROVIDER_REPO" >> /etc/pacman.conf
+pacman -Sy --noconfirm
+bsdtar -xOf "$PROVIDER_PKG" .PKGINFO | grep -Fxq "provides = initramfs" || die "Local provider metadata is invalid."
+
 
 log "Downloading only Happ metadata to include its real runtime dependencies."
 TEMP_DIR="$(mktemp -d /tmp/olios-package-resolution.XXXXXX)"
@@ -100,7 +121,7 @@ if (( ${#HAPP_DEPENDENCIES[@]} )); then
     mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
 fi
 
-log "Resolving the exact package array from install.sh; CachyOS mkinitcpio is the initramfs provider."
+log "Resolving the exact package array from install.sh with the local initramfs provider."
 mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
 (( ${#PACKAGES[@]} > 0 )) || die "Could not extract PACKAGES array from install.sh."
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
@@ -114,15 +135,15 @@ if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${CACHY_PACKAGE
 fi
 (( $(wc -l < "$TEMP_DIR/package-plan.txt") > 0 )) || die "pacman returned an empty package plan."
 
-MKINITCPIO_INFO="$(pacman -Si cachyos/mkinitcpio)"
+MKINITCPIO_INFO="$(pacman -Si mkinitcpio)"
 MKINITCPIO_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
 MKINITCPIO_PROVIDES="$(awk -F: '$1 ~ /^Provides[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$MKINITCPIO_INFO")"
-[[ "$MKINITCPIO_REPOSITORY" == "cachyos" ]] || die "Explicit cachyos/mkinitcpio query failed (repository: $MKINITCPIO_REPOSITORY)."
-[[ "$MKINITCPIO_PROVIDES" == "initramfs" ]] || die "Selected mkinitcpio package does not provide initramfs (got: $MKINITCPIO_PROVIDES)."
+[[ "$MKINITCPIO_REPOSITORY" == "olios-local" ]] || die "The local initramfs provider package is not active (repository: $MKINITCPIO_REPOSITORY)."
+[[ "$MKINITCPIO_PROVIDES" == "initramfs" ]] || die "The local provider package does not provide initramfs (got: $MKINITCPIO_PROVIDES)."
 KERNEL_INFO="$(pacman -Si linux-cachyos)"
 KERNEL_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
 KERNEL_ARCH="$(awk -F: '$1 ~ /^Architecture[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
 [[ "$KERNEL_REPOSITORY" == "cachyos-v3" ]] || die "linux-cachyos did not resolve from the CachyOS v3 repository (got: $KERNEL_REPOSITORY)."
 [[ "$KERNEL_ARCH" == "x86_64_v3" ]] || die "linux-cachyos is not the x86_64_v3 build (got: $KERNEL_ARCH)."
-ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; CachyOS mkinitcpio provides initramfs and linux-cachyos is x86_64_v3."
+ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; CachyOS local provider supplies initramfs and linux-cachyos is x86_64_v3."
 printf "\nPackage resolution passed. Nothing was installed or written to a disk.\n"
