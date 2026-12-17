@@ -53,6 +53,11 @@ grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$INSTALLER" || fail
 grep -Fq 'sfdisk --partno "$TARGET_PARTNUM" "$DISK"' "$INSTALLER" || fail "OliOS root partition is not reduced to make room for EFI"
 grep -Fq 'sfdisk --append "$DISK"' "$INSTALLER" || fail "Dedicated EFI partition is not created"
 grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$INSTALLER" || fail "Dedicated OliOS EFI is not formatted as FAT32"
+PARTITION_LINE="$(grep -nF 'log "Creating the 512 MiB OliOS EFI now, before package downloads."' "$INSTALLER" | cut -d: -f1)"
+DOWNLOAD_LINE="$(grep -nF 'log "Downloading and verifying Happ and Arduino IDE before formatting."' "$INSTALLER" | cut -d: -f1)"
+[[ -n "$PARTITION_LINE" && -n "$DOWNLOAD_LINE" && "$PARTITION_LINE" -lt "$DOWNLOAD_LINE" ]] || fail "Dedicated EFI is not created before package downloads"
+grep -Fq 'if (( PART_COUNT == 3 )); then' "$INSTALLER" || fail "Interrupted-run EFI partition recovery is missing"
+grep -Fq 'Existing p3 is not an EFI System Partition' "$INSTALLER" || fail "Existing p3 is not validated before reuse"
 grep -Fq 'search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID' "$INSTALLER" || fail "Windows chainloader does not point to the original Windows EFI"
 if grep -Fq 'ESP_PROJECTED_FREE_BYTES' "$INSTALLER"; then fail "Obsolete Windows EFI free-space check remains"; fi
 grep -Fq 'rm -rf -- /efi/EFI/OliOS' "$INSTALLER" || fail "Stale OliOS EFI directory is not cleaned before GRUB install"
