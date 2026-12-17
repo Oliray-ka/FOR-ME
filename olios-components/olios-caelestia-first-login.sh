@@ -60,10 +60,19 @@ export INSTALL_FIREFOX_THEME=false
 log "Deploying the upstream KDE configuration and building the Caelestia shell (two jobs max)."
 bash "$BUNDLE_DIR/scripts/02a-submodules.sh"
 bash "$BUNDLE_DIR/scripts/03-deploy-configs.sh"
+bash "$BUNDLE_DIR/scripts/03a-wallpapers.sh"
 bash "$BUNDLE_DIR/scripts/04-deploy-kde.sh"
 bash "$BUNDLE_DIR/scripts/08-build-shell.sh"
 bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
 bash "$BUNDLE_DIR/scripts/10-autostart.sh"
+
+# Upstream requests a negative nice value, which can fail for a normal user manager.
+# Keep the shell at the normal scheduler priority on OliOS.
+install -d -m 0755 "$HOME/.config/systemd/user/caelestia-shell.service.d"
+cat > "$HOME/.config/systemd/user/caelestia-shell.service.d/10-olios-performance.conf" <<'OVERRIDE'
+[Service]
+Nice=0
+OVERRIDE
 
 log "Starting the Caelestia shell in the existing Plasma/KWin session."
 systemctl --user daemon-reload
