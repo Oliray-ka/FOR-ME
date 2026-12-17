@@ -381,7 +381,7 @@ chmod 0755 "$ARDUINO_IDE_STAGE"
 log "Preflighting the exact OliOS package set before formatting."
 CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    base base-devel linux linux-headers dracut efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     telegram-desktop discord
@@ -607,8 +607,9 @@ pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
-# Rebuild all initramfs images explicitly and fail before GRUB if either kernel is incomplete.
-mkinitcpio -P
+# Arch's current kernel packages require an initramfs provider. dracut is
+# installed explicitly and its pacman hooks build images for kernel installs/upgrades.
+dracut --force --regenerate-all
 [[ -s /boot/vmlinuz-linux && -s /boot/initramfs-linux.img ]] || { echo "The Arch fallback kernel or initramfs is missing." >&2; exit 1; }
 [[ -s /boot/vmlinuz-linux-cachyos && -s /boot/initramfs-linux-cachyos.img ]] || { echo "The CachyOS kernel or initramfs is missing." >&2; exit 1; }
 pacman -U --noconfirm /root/olios-happ.pkg.tar.zst
