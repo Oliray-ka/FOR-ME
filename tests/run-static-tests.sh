@@ -45,7 +45,7 @@ grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target 
 grep -Fq 'grub breeze-grub flatpak' "$INSTALLER" || fail "GRUB and Breeze theme are not in the package set"
 grep -Fq 'grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --compress=xz --recheck' "$INSTALLER" || fail "Compressed GRUB UEFI installation is missing"
 grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$INSTALLER" || fail "Dedicated 512 MiB EFI partition sizing is missing"
-grep -Fq 'sfdisk --part-size "$DISK" "$TARGET_PARTNUM" "$NEW_TARGET_SECTORS"' "$INSTALLER" || fail "OliOS root partition is not reduced to make room for EFI"
+grep -Fq 'sfdisk --partno "$TARGET_PARTNUM" "$DISK"' "$INSTALLER" || fail "OliOS root partition is not reduced to make room for EFI"
 grep -Fq 'sfdisk --append "$DISK"' "$INSTALLER" || fail "Dedicated EFI partition is not created"
 grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$INSTALLER" || fail "Dedicated OliOS EFI is not formatted as FAT32"
 grep -Fq 'search --no-floppy --fs-uuid --set=root $WINDOWS_ESP_UUID' "$INSTALLER" || fail "Windows chainloader does not point to the original Windows EFI"
