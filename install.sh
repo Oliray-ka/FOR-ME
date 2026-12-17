@@ -69,7 +69,7 @@ Run the installer:
   bash /tmp/olios-install.sh
 
 Options:
-  --dry-run   Run hardware, repository, package and ESP checks without formatting.
+  --dry-run   Run hardware, repository and ESP checks without formatting.
   --help      Show this help.
 
 This private profile uses /dev/nvme0n1p2 as root and the existing /dev/nvme0n1p3 as its dedicated 512 MiB EFI partition on PSEJN512GA87EC0.
