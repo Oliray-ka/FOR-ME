@@ -386,7 +386,7 @@ chmod 0755 "$ARDUINO_IDE_STAGE"
 log "Preflighting the exact OliOS package set before formatting."
 CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
 PACKAGES=(
-    base base-devel linux linux-headers mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+    base base-devel linux linux-headers cachyos/mkinitcpio efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     telegram-desktop discord
