@@ -120,7 +120,7 @@ fi
 log "Resolving the pacstrap and kernel package arrays from install.sh."
 mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
 mapfile -t KERNEL_PACKAGES < <(sed -n '/^KERNEL_PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
-(( ${#PACKAGES[@]} > 0 && ${#KERNEL_PACKAGES[@]} == 4 )) || die "Could not extract the two OliOS package arrays."
+(( ${#PACKAGES[@]} > 0 && ${#KERNEL_PACKAGES[@]} == 3 )) || die "Could not extract the two OliOS package arrays."
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
 if ! pacman --debug -Sp --print-format '%n' -- "${PACKAGES[@]}" "${KERNEL_PACKAGES[@]}" > "$TEMP_DIR/package-plan.txt" 2> "$TEMP_DIR/package-resolution.err"; then
     printf '\\n[PackageResolution] pacman reported the following resolver output:\\n' >&2
@@ -139,5 +139,5 @@ KERNEL_REPOSITORY="$(awk -F: '$1 ~ /^Repository[[:space:]]*$/ { gsub(/^[[:space:
 KERNEL_ARCH="$(awk -F: '$1 ~ /^Architecture[[:space:]]*$/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$KERNEL_INFO")"
 [[ "$KERNEL_REPOSITORY" == "cachyos-v3" ]] || die "linux-cachyos did not resolve from the CachyOS v3 repository (got: $KERNEL_REPOSITORY)."
 [[ "$KERNEL_ARCH" == "x86_64_v3" ]] || die "linux-cachyos is not the x86_64_v3 build (got: $KERNEL_ARCH)."
-ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; Installed local provider supplies initramfs and linux-cachyos is x86_64_v3."
+ok "Resolved $(wc -l < "$TEMP_DIR/package-plan.txt" | tr -d '[:space:]') packages; installed initramfs provider is registered and linux-cachyos is x86_64_v3."
 printf "\nPackage resolution passed. Only the local metadata provider was installed in this ephemeral Arch container.\n"
