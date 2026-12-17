@@ -9,42 +9,81 @@ FILES=(
     "$ROOT/install.sh"
     "$ROOT/olios-components/install-from-live.sh"
     "$ROOT/olios-components/olios-caelestia-first-login.sh"
+    "$ROOT/olios-components/install-bottles-integration.sh"
+    "$ROOT/mayonnaise-ru-overlay/install-from-live.sh"
+    "$ROOT/mayonnaise-ru-overlay/install-arch.sh"
     "$ROOT/packages/paru-bin/PKGBUILD"
 )
 for file in "${FILES[@]}"; do
     [[ -f "$file" ]] || fail "Missing file: $file"
     bash -n "$file" || fail "Bash syntax error: $file"
 done
-pass "Bash syntax for installer, orchestrator, first-login setup and PKGBUILD"
+bash -n "$ROOT/tests/run-static-tests.sh" || fail "Test runner syntax error"
+pass "Bash syntax for installer, components, Mayonnaise, Bottles and PKGBUILD"
+
+python3 - "$ROOT" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for path in (
+    root / "mayonnaise-ru-overlay/tools/apply-russian.py",
+    root / "mayonnaise-ru-overlay/tools/translate-source.py",
+):
+    compile(path.read_text(encoding="utf-8"), str(path), "exec")
+print("[PASS] Python syntax for Mayonnaise localization tools")
+PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
 grep -q 'OliOS 0.2.0 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
-grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$ROOT/install.sh" || fail "Wrong fixed root target"
-grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$ROOT/install.sh" || fail "Missing SSD model guard"
-grep -Fq 'linux-cachyos' "$ROOT/install.sh" || fail "CachyOS kernel missing"
-grep -Fq 'linux linux-headers' "$ROOT/install.sh" || fail "Arch fallback kernel missing"
-grep -Fq 'REFIND_GLASSY_REV=' "$ROOT/install.sh" || fail "Pinned Glassy theme missing"
-pass "Private hardware, kernel and bootloader profile checks"
+INSTALLER="$ROOT/install.sh"
+grep -Fq 'TARGET_DEFAULT="/dev/nvme0n1p2"' "$INSTALLER" || fail "Wrong fixed root target"
+grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$INSTALLER" || fail "Missing SSD model guard"
+grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
+grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target timezone"
+grep -Fq 'REFIND_GLASSY_REV=' "$INSTALLER" || fail "Pinned Glassy theme missing"
+grep -Fq 'CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)' "$INSTALLER" || fail "Cachy kernel package set missing"
+grep -Fq 'pacstrap -K -c "$MNT" "${PACKAGES[@]}"' "$INSTALLER" || fail "Arch-only pacstrap phase missing"
+grep -Fq 'pacman -Sw --noconfirm -- "${ALL_PACKAGES[@]}"' "$INSTALLER" || fail "Complete package prefetch missing"
+PACKAGE_BLOCK="$(sed -n '/^PACKAGES=(/,/^)/p' "$INSTALLER")"
+if grep -q 'linux-cachyos' <<<"$PACKAGE_BLOCK"; then
+    fail "CachyOS kernel must not be installed by pacstrap before its signing key is trusted"
+fi
+KEY_LINE="$(grep -nF 'pacman-key --lsign-key F3B607488DB35A47' "$INSTALLER" | tail -n1 | cut -d: -f1)"
+KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux-cachyos' "$INSTALLER" | cut -d: -f1)"
+[[ -n "$KEY_LINE" && -n "$KERNEL_LINE" && "$KEY_LINE" -lt "$KERNEL_LINE" ]] || fail "CachyOS signing key is not imported before kernel installation"
+pass "Fixed hardware profile and safe Arch/CachyOS installation order"
 
-if grep -Eq 'zram-generator|NOPASSWD|passwd[[:space:]]+-d' "$ROOT/install.sh"; then
+grep -Fq 'initrd=boot\intel-ucode.img initrd=boot\initramfs-%v.img' "$INSTALLER" || fail "rEFInd version-specific initramfs missing"
+grep -Fq 'extra_kernel_version_strings' "$INSTALLER" || fail "rEFInd kernel suffix mapping missing"
+grep -Fq 'pacman -Sy --noconfirm' "$INSTALLER" || fail "Target CachyOS package database sync missing"
+if grep -Eq 'plasma-workspace-wallpapers|noto-fonts-cjk' "$INSTALLER"; then
+    fail "Unneeded large wallpaper/CJK packages found"
+fi
+pass "rEFInd kernel selection and trimmed package profile"
+
+if grep -Eq 'zram-generator|NOPASSWD|passwd[[:space:]]+-d' "$INSTALLER"; then
     fail "Forbidden ZRAM or passwordless-account configuration found"
 fi
-grep -Fq 'OLIOS-INITIAL-PASSWORD.txt' "$ROOT/install.sh" || fail "Initial password handoff file missing"
-grep -Fq 'mode 0600' "$ROOT/install.sh" || fail "Password file protection note missing"
-pass "No ZRAM, empty password or NOPASSWD sudo; password handoff present"
+grep -Fq 'OLIOS-INITIAL-PASSWORD.txt' "$INSTALLER" || fail "Initial password handoff file missing"
+grep -Fq 'chmod 0600' "$INSTALLER" || fail "Password file protection missing"
+pass "No ZRAM, empty password or NOPASSWD sudo"
 
-[[ -f "$ROOT/olios-components/olios-caelestia-first-login.sh" ]] || fail "Caelestia first-login script missing"
-[[ -f "$ROOT/olios-components/install-from-live.sh" ]] || fail "Component orchestrator missing"
-[[ -f "$ROOT/packages/paru-bin/PKGBUILD" ]] || fail "paru PKGBUILD missing"
-grep -Fq 'MAYONNAISE_JOBS' "$ROOT/olios-components/install-from-live.sh" || fail "Mayonnaise integration missing"
-grep -Fq 'install-bottles-integration.sh' "$ROOT/olios-components/install-from-live.sh" || fail "Bottles integration missing"
-grep -Fq 'f2c96d603adc5edd20a993570bbae74d614b5655' "$ROOT/olios-components/olios-caelestia-first-login.sh" || fail "Caelestia commit is not pinned"
-pass "Mayonnaise, Bottles, paru and pinned Caelestia wiring"
+COMPONENTS="$ROOT/olios-components/install-from-live.sh"
+CAELESTIA="$ROOT/olios-components/olios-caelestia-first-login.sh"
+grep -Fq 'MAYONNAISE_JOBS' "$COMPONENTS" || fail "Mayonnaise integration missing"
+grep -Fq 'install-bottles-integration.sh' "$COMPONENTS" || fail "Bottles integration missing"
+grep -Fq 'olios-firstboot-flatpak.service' "$COMPONENTS" || fail "Bottles first-boot service missing"
+grep -Fq 'flatpak remote-add --if-not-exists --system flathub' "$COMPONENTS" || fail "Flathub first-boot setup missing"
+grep -Fq 'f2c96d603adc5edd20a993570bbae74d614b5655' "$CAELESTIA" || fail "Caelestia commit is not pinned"
+grep -Fq '03a-wallpapers.sh' "$CAELESTIA" || fail "Caelestia wallpaper pack not staged"
+grep -Fq 'Nice=0' "$CAELESTIA" || fail "Caelestia service priority override missing"
+if grep -Fq 'CAELESTIA_FORCE_BUILD_SHELL=true' "$CAELESTIA"; then
+    fail "Caelestia is forced to compile even when a compatible verified prebuilt exists"
+fi
+pass "Mayonnaise, Bottles, first-login Caelestia KDE and wallpaper wiring"
 
-PKGBUILD_SHA="$(grep -oE "dca66fdd2b7c8e0ceff1133dbf5ba552cfa486af88f807170dd9b6ca0909d745" "$ROOT/packages/paru-bin/PKGBUILD" || true)"
-[[ -n "$PKGBUILD_SHA" ]] || fail "paru-bin upstream SHA-256 is missing"
-pass "paru-bin pinned release checksum is present"
+grep -Fq 'dca66fdd2b7c8e0ceff1133dbf5ba552cfa486af88f807170dd9b6ca0909d745' "$ROOT/packages/paru-bin/PKGBUILD" || fail "paru-bin checksum missing"
+pass "Pinned paru-bin release checksum"
 
 printf '\nStatic tests passed. No Arch install, hardware boot or GUI runtime was exercised.\n'
