@@ -42,6 +42,7 @@ grep -Fq 'EXPECTED_DISK_MODEL="PSEJN512GA87EC0"' "$INSTALLER" || fail "Missing S
 grep -Fq 'EXPECTED_USER="oliray"' "$INSTALLER" || fail "Wrong target username"
 grep -Fq 'EXPECTED_TIMEZONE="Europe/Moscow"' "$INSTALLER" || fail "Wrong target timezone"
 grep -Fq 'REFIND_GLASSY_REV=' "$INSTALLER" || fail "Pinned Glassy theme missing"
+grep -Fq 'ESP_REQUIRED_BYTES=$((ESP_OLD_REFIND_BYTES + REFIND_NEW_BYTES + THEME_BYTES + 8*1024*1024))' "$INSTALLER" || fail "Exact rEFInd EFI space preflight missing"
 grep -Fq 'CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)' "$INSTALLER" || fail "Cachy kernel package set missing"
 grep -Fq 'pacstrap -K -c "$MNT" "${PACKAGES[@]}"' "$INSTALLER" || fail "Arch-only pacstrap phase missing"
 grep -Fq 'pacman -Sw --noconfirm -- "${ALL_PACKAGES[@]}"' "$INSTALLER" || fail "Complete package prefetch missing"
