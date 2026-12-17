@@ -59,12 +59,26 @@ export CAELESTIA_BUILD_JOBS=2
 export CMAKE_BUILD_PARALLEL_LEVEL=2
 export APPLY_DARKLY=false
 export INSTALL_KVANTUM=false
-export INSTALL_FISH=false
+export INSTALL_FISH=true
 export INSTALL_SDDM=false
 export INSTALL_THUNAR=false
+export INSTALL_VSCODE=false INSTALL_ZED=false
 export INSTALL_SPICETIFY=false INSTALL_DISCORD=false INSTALL_TODOIST=false
 export INSTALL_FIREFOX_THEME=false
 export APPLY_LOCKSCREEN=true
+
+# Install the optional Caelestia CAVA SDK through the upstream release verifier.
+# Its GitHub release digest is resolved at download time; unverified archives are refused.
+source "$BUNDLE_DIR/scripts/lib/privileges.sh"
+source "$BUNDLE_DIR/scripts/lib/toolchain.sh"
+if ! cava_sdk_installed; then
+    log "Installing the verified CAVA SDK for the Caelestia audio visualizer."
+    if install_cava_sdk arch; then
+        log "CAVA SDK installed and verified."
+    else
+        log "CAVA SDK unavailable; Caelestia will build without the optional audio visualizer provider."
+    fi
+fi
 
 log "Deploying the upstream KDE configuration and building the Caelestia shell (two jobs max)."
 bash "$BUNDLE_DIR/scripts/02a-submodules.sh"
@@ -81,9 +95,53 @@ fi
 bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
 bash "$BUNDLE_DIR/scripts/10-autostart.sh"
 
-log "Applying OliOS cursor defaults."
+log "Applying OliOS cursor defaults and Russian Mayonnaise locale."
 kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme breeze_cursors
 kwriteconfig6 --file kcminputrc --group Mouse --key cursorSize 24
+# Enable the shader-based rounded-corners effect only when its module was installed.
+ROUNDED_CORNER_PLUGIN="$(find /usr/lib -type f -name 'kwin4_effect_shapecorners.so' -print -quit 2>/dev/null || true)"
+if [[ -n "$ROUNDED_CORNER_PLUGIN" ]]; then
+    kwriteconfig6 --file kwinrc --group Plugins --key kwin4_effect_shapecornersEnabled true
+    kwriteconfig6 --file kwinrc --group Round-Corners --key Size 36
+    kwriteconfig6 --file kwinrc --group Round-Corners --key InactiveCornerRadius 34
+    kwriteconfig6 --file kwinrc --group Round-Corners --key UseSquircleShape true
+    kwriteconfig6 --file kwinrc --group Round-Corners --key AnimationDuration 180
+    log "Rounded Corners enabled with 36 px active / 34 px inactive squircle corners."
+else
+    log "Rounded Corners module is not installed; keeping native KWin corners."
+fi
+
+for gtk_version in 3.0 4.0; do
+    gtk_settings="$HOME/.config/gtk-$gtk_version/settings.ini"
+    install -d -m 0755 "$(dirname "$gtk_settings")"
+    kwriteconfig6 --file "$gtk_settings" --group Settings --key gtk-cursor-theme-name breeze_cursors
+    kwriteconfig6 --file "$gtk_settings" --group Settings --key gtk-cursor-theme-size 24
+done
+install -d -m 0755 "$HOME/.config/environment.d"
+printf 'MAYO_LANGUAGE=ru\n' > "$HOME/.config/environment.d/50-olios-mayonnaise.conf"
+export MAYO_LANGUAGE=ru
+systemctl --user import-environment MAYO_LANGUAGE || true
+dbus-update-activation-environment --systemd MAYO_LANGUAGE 2>/dev/null || true
+
+# Use host Bash in the VS Code Flatpak terminal so Python and PlatformIO are available.
+VSCODE_SETTINGS="$HOME/.var/app/com.visualstudio.code/config/Code/User/settings.json"
+if [[ ! -e "$VSCODE_SETTINGS" ]]; then
+    install -d -m 0755 "$(dirname "$VSCODE_SETTINGS")"
+    cat > "$VSCODE_SETTINGS" <<'VSCODE'
+{
+    "terminal.integrated.defaultProfile.linux": "bash (Host)",
+    "terminal.integrated.profiles.linux": {
+        "bash (Host)": {
+            "path": "/usr/bin/flatpak-spawn",
+            "args": ["--host", "--env=TERM=xterm-256color", "bash"],
+            "icon": "terminal-bash",
+            "overrideName": true
+        }
+    }
+}
+VSCODE
+fi
+
 
 # OliOS has 8 GiB of RAM and no physical performance benchmark for this GPU/desktop.
 # Keep Caelestia animations, but disable expensive background blur by default.
