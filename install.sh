@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.7 — private hardware profile
+# OliOS installer 0.3.8 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.7"
+OLIOS_VERSION="0.3.8"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
 EXPECTED_USER="oliray"
 EXPECTED_TIMEZONE="Europe/Moscow"
 CACHYOS_KEY="F3B607488DB35A47"
+CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
 THORIUM_VERSION="158.0.8127.41"
 THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
@@ -25,7 +26,7 @@ MNT="/mnt"
 ESP_MNT="/mnt/efi"
 LOG_FILE="/var/log/olios-install.log"
 WORK_DIR=""
-CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-$.asc"
+CACHYOS_KEY_EXPORT="/tmp/olios-cachyos-key-${BASHPID}.asc"
 TARGET_MOUNTED_BY_SCRIPT=0
 CACHE_BIND_MOUNTED=0
 DRY_RUN=0
@@ -68,7 +69,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.7 installer
+OliOS 0.3.8 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -163,32 +164,62 @@ log "Checking x86-64-v3 CPU support for the CachyOS EEVDF kernel."
 log "Importing the official CachyOS signing key and adding only its v3 kernel repository."
 pacman-key --recv-keys "$CACHYOS_KEY" --keyserver hkps://keyserver.ubuntu.com \
     || die "Could not retrieve the CachyOS signing key."
+CACHYOS_ACTUAL_FINGERPRINT="$(gpg --homedir /etc/pacman.d/gnupg --with-colons --fingerprint "$CACHYOS_KEY" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+[[ "$CACHYOS_ACTUAL_FINGERPRINT" == "$CACHYOS_FINGERPRINT" ]] || die "CachyOS signing-key fingerprint mismatch; refusing untrusted repository packages."
 pacman-key --lsign-key "$CACHYOS_KEY" || die "Could not locally sign the CachyOS key."
 pacman-key --export "$CACHYOS_KEY" > "$CACHYOS_KEY_EXPORT"
 [[ -s "$CACHYOS_KEY_EXPORT" ]] || die "Could not export the verified CachyOS public key."
-# Keep pacman's architecture autodetection. CachyOS publishes v3 packages
-# in dedicated repositories; its current example configuration uses Architecture = auto.
-if ! grep -q '^\[cachyos-v3\]' /etc/pacman.conf; then
-    cat >> /etc/pacman.conf <<REPO
-
-[cachyos-v3]
-Server = $CACHYOS_REPO_BASE/cachyos-v3
-SigLevel = Required DatabaseOptional
-
-[cachyos-core-v3]
-Server = $CACHYOS_REPO_BASE/cachyos-core-v3
-SigLevel = Required DatabaseOptional
-
-[cachyos-extra-v3]
-Server = $CACHYOS_REPO_BASE/cachyos-extra-v3
-SigLevel = Required DatabaseOptional
-
-[cachyos]
-Server = https://mirror.cachyos.org/repo/x86_64/cachyos
-SigLevel = Required DatabaseOptional
-REPO
+# Stock Arch pacman must explicitly accept CachyOS x86_64_v3 packages.
+# Keep x86_64 for ordinary Arch packages and prioritize signed v3 repositories.
+if grep -Eq '^[[:space:]]*Architecture[[:space:]]*=' /etc/pacman.conf; then
+    sed -i -E 's|^[[:space:]]*Architecture[[:space:]]*=.*|Architecture = x86_64 x86_64_v3|' /etc/pacman.conf
+else
+    grep -q '^\[options\]$' /etc/pacman.conf || die "Pacman configuration has no [options] section."
+    sed -i '/^\[options\]$/a Architecture = x86_64 x86_64_v3' /etc/pacman.conf
 fi
+
+PACMAN_CONF_TMP="$(mktemp /tmp/olios-pacman-conf.XXXXXX)"
+if ! awk -v cachyos_base="$CACHYOS_REPO_BASE" '
+    BEGIN { skip_repo = 0; inserted = 0 }
+    /^\[[^]]+\]$/ {
+        section = $0
+        if (section == "[cachyos-v3]" || section == "[cachyos-core-v3]" || section == "[cachyos-extra-v3]" || section == "[cachyos]") {
+            skip_repo = 1
+            next
+        }
+        skip_repo = 0
+        if (section == "[core]" && !inserted) {
+            print "[cachyos-v3]"
+            print "Server = " cachyos_base "/cachyos-v3"
+            print "SigLevel = Required DatabaseOptional"
+            print ""
+            print "[cachyos-core-v3]"
+            print "Server = " cachyos_base "/cachyos-core-v3"
+            print "SigLevel = Required DatabaseOptional"
+            print ""
+            print "[cachyos-extra-v3]"
+            print "Server = " cachyos_base "/cachyos-extra-v3"
+            print "SigLevel = Required DatabaseOptional"
+            print ""
+            inserted = 1
+        }
+    }
+    !skip_repo { print }
+    END { if (!inserted) exit 42 }
+' /etc/pacman.conf > "$PACMAN_CONF_TMP"; then
+    rm -f "$PACMAN_CONF_TMP"
+    die "Could not place CachyOS repositories before [core] in pacman.conf."
+fi
+install -m 0644 "$PACMAN_CONF_TMP" /etc/pacman.conf
+rm -f "$PACMAN_CONF_TMP"
+
+log "Synchronizing Arch and CachyOS x86-64-v3 package databases."
 pacman -Sy --noconfirm || die "Could not synchronize Arch and CachyOS package databases."
+log "Clearing cached live-ISO packages before staging large external downloads."
+pacman -Scc --noconfirm || die "Could not clear the Arch ISO package cache."
+COWSPACE_AVAILABLE="$(df -B1 --output=avail "$COWSPACE" | tail -n1 | tr -d '[:space:]')"
+[[ "$COWSPACE_AVAILABLE" =~ ^[0-9]+$ ]] || die "Could not re-check free Arch ISO cowspace."
+(( COWSPACE_AVAILABLE >= 800*1024*1024 )) || die "Less than 800 MiB remains in Arch ISO cowspace for verified external app downloads."
 
 TARGET="$(readlink -f "$TARGET_DEFAULT")"
 [[ -b "$TARGET" ]] || die "The fixed target $TARGET_DEFAULT does not exist."
@@ -281,10 +312,6 @@ elif (( ${#ESP_OTHER_DISK[@]} > 1 )); then
 else
     die "No EFI System Partition containing Windows Boot Manager was found."
 fi
-WINDOWS_ESP_MOUNT="$(findmnt -rn -S "$ESP" -o TARGET 2>/dev/null | head -n1 || true)"
-if [[ -n "$WINDOWS_ESP_MOUNT" ]]; then
-    umount "$WINDOWS_ESP_MOUNT" || die "Could not safely unmount the Windows EFI partition after inspection."
-fi
 ESP_PARTNUM="$(lsblk -dnro PARTN "$ESP" | tr -d '[:space:]')"
 ESP_DISK_NAME="$(lsblk -dnro PKNAME "$ESP" | tr -d '[:space:]')"
 ESP_DISK="/dev/$ESP_DISK_NAME"
@@ -309,6 +336,9 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP")"
 ok "Dedicated OliOS EFI verified: $ESP (512 MiB)."
 
 WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
+WORK_FREE_BYTES="$(df -B1 --output=avail "$WORK_DIR" | tail -n1 | tr -d '[:space:]')"
+[[ "$WORK_FREE_BYTES" =~ ^[0-9]+$ ]] || die "Could not measure temporary download space."
+(( WORK_FREE_BYTES >= 800*1024*1024 )) || die "Less than 800 MiB is available for the verified external app downloads; no partition has been formatted."
 log "Downloading and verifying Happ and Arduino IDE before formatting."
 
 HAPP_STAGE="$WORK_DIR/Happ.linux.x64.pkg.tar.zst"
@@ -434,13 +464,9 @@ MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
 [[ -n "$MOUNTED_ESP_SOURCE" && "$(readlink -f "$MOUNTED_ESP_SOURCE")" == "$(readlink -f "$ESP")" ]] || die "EFI mount verification failed: $ESP_MNT is not the new $ESP partition."
 ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
 (( ESP_DEVICE_BYTES >= 512*1024*1024 )) || die "The mounted OliOS EFI device is smaller than 512 MiB."
-MOUNTED_ESP_SOURCE="$(findmnt -rn -T "$ESP_MNT" -o SOURCE | head -n1)"
-[[ -n "$MOUNTED_ESP_SOURCE" && "$(readlink -f "$MOUNTED_ESP_SOURCE")" == "$(readlink -f "$ESP")" ]] || die "EFI mount verification failed: $ESP_MNT is not the new $ESP partition."
-ESP_DEVICE_BYTES="$(blockdev --getsize64 "$ESP")"
-(( ESP_DEVICE_BYTES >= 512*1024*1024 )) || die "The mounted OliOS EFI device is smaller than 512 MiB."
-
-log "Installing the Arch + Plasma 6 base and both kernels."
-pacstrap -K -c "$MNT" "${PACKAGES[@]}"
+# Default pacstrap seeds the target with the live system signing keys and mirrorlist.
+# This includes the CachyOS key verified and trusted above.
+pacstrap -c "$MNT" "${PACKAGES[@]}"
 
 log "Verifying GRUB and Breeze package contents from the NVMe cache."
 GRUB_PACKAGE="$(find "$MNT/var/cache/pacman/pkg" -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
@@ -578,6 +604,10 @@ pacman-key --import /root/olios-cachyos-key.asc
 pacman-key --lsign-key F3B607488DB35A47
 rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
+# Rebuild all initramfs images explicitly and fail before GRUB if either kernel is incomplete.
+mkinitcpio -P
+[[ -s /boot/vmlinuz-linux && -s /boot/initramfs-linux.img ]] || { echo "The Arch fallback kernel or initramfs is missing." >&2; exit 1; }
+[[ -s /boot/vmlinuz-linux-cachyos && -s /boot/initramfs-linux-cachyos.img ]] || { echo "The CachyOS kernel or initramfs is missing." >&2; exit 1; }
 pacman -U --noconfirm /root/olios-happ.pkg.tar.zst
 rm -f /root/olios-happ.pkg.tar.zst
 
