@@ -21,6 +21,12 @@ die()  { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 [[ -d "$TARGET_ROOT/etc" && -d "$TARGET_ROOT/home/$USERNAME" ]] || die "Target root or user home was not found."
 command -v arch-chroot >/dev/null 2>&1 || die "arch-chroot is missing."
 
+# Caelestia's on-screen keyboard uses ydotoold and the kernel uinput device.
+# Load the module at boot; the first-login service installs the session-scoped udev rule.
+install -d -m 0755 "$TARGET_ROOT/etc/modules-load.d"
+printf 'uinput\n' > "$TARGET_ROOT/etc/modules-load.d/olios-uinput.conf"
+chmod 0644 "$TARGET_ROOT/etc/modules-load.d/olios-uinput.conf"
+
 log "Preparing Caelestia KDE first-login setup."
 FIRST_LOGIN="$WORK_DIR/olios-caelestia-first-login.sh"
 curl -fsSL --retry 3 "$REPO_RAW/olios-components/olios-caelestia-first-login.sh" -o "$FIRST_LOGIN" \
