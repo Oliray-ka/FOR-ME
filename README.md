@@ -34,7 +34,7 @@ The preflight resolves and downloads the complete target package set (including 
 ## Included system
 
 - Arch Linux x86_64 with KDE Plasma 6 on Wayland and KWin.
-- `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Only the signed CachyOS v3 kernel repository is added; the Arch package manager remains unchanged.
+- `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Signed CachyOS x86-64-v3 repositories are added for the optimized kernel; Arch remains the primary package source and its `pacman` is not replaced.
 - rEFInd with the pinned Glassy theme. The existing Windows EFI files are backed up where needed and retained; existing unrelated UEFI entries are preserved.
 - Caelestia KDE port, including its wallpaper pack, shell, lock-screen greeter, KWin integration, on-screen keyboard service and Quick Share/Avahi setup, configured automatically at the first Plasma login. The pinned checkout can use the upstream prebuilt only when it matches the actual upstream release/main revision; otherwise it builds from source with at most two jobs. Its CAVA SDK is fetched only with a matching upstream SHA-256. It stays inside the existing Plasma/KWin session and does not install a Hyprland session.
 - Russian Mayonnaise application suite as a native pacman package.
