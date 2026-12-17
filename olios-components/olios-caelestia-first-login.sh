@@ -36,7 +36,10 @@ if [[ ! -d "$BUNDLE_DIR/.git" ]]; then
     git clone --filter=blob:none https://github.com/caelestia-kde/caelestia.git "$BUNDLE_DIR"
 fi
 git -C "$BUNDLE_DIR" fetch --depth 1 origin "$CAELESTIA_COMMIT"
-git -C "$BUNDLE_DIR" checkout --detach "$CAELESTIA_COMMIT"
+# Also fetch the real main tip: Caelestia only permits a matching official prebuilt
+# when the pinned source commit is still the upstream main tip (or an exact release tag).
+git -C "$BUNDLE_DIR" fetch --depth 1 origin main
+git -C "$BUNDLE_DIR" checkout -B main "$CAELESTIA_COMMIT"
 git -C "$BUNDLE_DIR" submodule sync --recursive
 git -C "$BUNDLE_DIR" submodule update --init --recursive --depth 1 --jobs 2
 
