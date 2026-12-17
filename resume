@@ -48,8 +48,8 @@ ESP_UUID="$(blkid -s UUID -o value "$ESP_PART")"
 [[ -n "$ROOT_UUID" && -n "$ESP_UUID" ]] || die 'Could not read root/EFI UUIDs.'
 log 'Regenerating fstab from the mounted root and EFI partitions.'
 genfstab -U "$MNT" > "$MNT/etc/fstab.resume"
-grep -Eq "^UUID=\${ROOT_UUID}[[:space:]]+/[[:space:]]" "$MNT/etc/fstab.resume" || die 'fstab does not identify p2 as /.'
-grep -Eq "^UUID=\${ESP_UUID}[[:space:]]+/efi[[:space:]]" "$MNT/etc/fstab.resume" || die 'fstab does not identify p3 as /efi.'
+grep -Eq "^UUID=${ROOT_UUID}[[:space:]]+/[[:space:]]" "$MNT/etc/fstab.resume" || die 'fstab does not identify p2 as /.'
+grep -Eq "^UUID=${ESP_UUID}[[:space:]]+/efi[[:space:]]" "$MNT/etc/fstab.resume" || die 'fstab does not identify p3 as /efi.'
 sed -i -E '/[[:space:]]\/efi[[:space:]]/ { s/(^|,)fmask=[^,]+/\1fmask=0077/; s/(^|,)dmask=[^,]+/\1dmask=0077/; }' "$MNT/etc/fstab.resume"
 mv -f "$MNT/etc/fstab.resume" "$MNT/etc/fstab"
 log 'Checking the existing OliOS UEFI entry.'
@@ -63,8 +63,8 @@ CURRENT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
 if [[ -n "$CURRENT_ORDER" ]]; then
   NEW_ORDER="$BOOT_ID"
   IFS=',' read -r -a ORDER_ITEMS <<< "$CURRENT_ORDER"
-  for item in "\${ORDER_ITEMS[@]}"; do
-    if [[ -n "$item" && "\${item^^}" != "\${BOOT_ID^^}" ]]; then NEW_ORDER+=",\${item}"; fi
+  for item in "${ORDER_ITEMS[@]}"; do
+    if [[ -n "$item" && "${item^^}" != "${BOOT_ID^^}" ]]; then NEW_ORDER+=",${item}"; fi
   done
   efibootmgr --bootorder "$NEW_ORDER" || log 'WARNING: firmware refused BootOrder update; preserving the existing entry.'
 fi
