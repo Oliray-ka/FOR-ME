@@ -518,7 +518,7 @@ set_refind_option() {
     fi
 }
 set_refind_option timeout 8
-set_refind_option extra_kernel_version_strings '"linux,linux-cachyos"'
+set_refind_option extra_kernel_version_strings 'linux-cachyos,linux'
 set_refind_option scanfor 'internal,external,optical'
 set_refind_option default_selection 'OliOS'
 grep -Fq 'include themes/rEFInd-glassy/theme.conf' "$REFIND_DIR/refind.conf" \
