@@ -34,7 +34,10 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.0 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.3.1 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -Fq 'Hello, Oli!' "$INSTALLER" || fail "Startup greeting is missing"
+grep -Fq 'EFI mount verification failed' "$INSTALLER" || fail "Dedicated EFI mount source is not verified"
+grep -Fq 'FATAL: /efi is not mounted from the dedicated OliOS EFI UUID' "$INSTALLER" || fail "GRUB can run without verifying the dedicated EFI UUID"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
