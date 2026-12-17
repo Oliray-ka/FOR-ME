@@ -95,6 +95,26 @@ fi
 bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
 bash "$BUNDLE_DIR/scripts/10-autostart.sh"
 
+# OliOS has 8 GiB of RAM and no physical performance benchmark for this GPU/desktop.
+# Keep Caelestia animations, but disable expensive background blur by default.
+# The user can enable blur later in Caelestia after checking real-world performance.
+CONFIG_FILE="$HOME/.config/caelestia/shell.json"
+install -d -m 0755 "$(dirname "$CONFIG_FILE")"
+CONFIG_TMP="$(mktemp "$(dirname "$CONFIG_FILE")/shell.json.XXXXXX")"
+if [[ -f "$CONFIG_FILE" ]]; then
+    jq '.appearance.blur = false
+        | .appearance.blurMask = false
+        | .overview.enableOverviewBlur = false
+        | .overview.disableWallpaperBlur = true
+        | .lock.blurWallpaper = false' "$CONFIG_FILE" > "$CONFIG_TMP"
+else
+    jq -n '{appearance:{blur:false,blurMask:false},overview:{enableOverviewBlur:false,disableWallpaperBlur:true},lock:{blurWallpaper:false}}' > "$CONFIG_TMP"
+fi
+chmod 0644 "$CONFIG_TMP"
+mv -f "$CONFIG_TMP" "$CONFIG_FILE"
+kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false
+qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+
 # Upstream requests a negative nice value, which can fail for a normal user manager.
 # Keep the shell at the normal scheduler priority on OliOS.
 install -d -m 0755 "$HOME/.config/systemd/user/caelestia-shell.service.d"
