@@ -40,7 +40,7 @@ The preflight resolves and downloads the complete target package set (including 
 - Russian-localized Mayonnaise application suite as a native pacman package; `MAYO_LANGUAGE=ru` is set in the user environment.
 - Development and device tools: rolling Arch Python (with pip/pipx/virtualenv), Android Platform Tools (ADB/Fastboot), PlatformIO, esptool, Arduino CLI, AVRDUDE, OpenOCD and serial/USB diagnostics. PlatformIO's ESP32 platform/toolchain is fetched per project rather than preloading every embedded toolchain.
 - Fastfetch and MangoHud (including 32-bit overlay support) are installed.
-- Breeze Dark cursors are configured for SDDM, Plasma and GTK applications.
+- Breeze cursors are configured for SDDM, Plasma and GTK applications.
 
 - Bottles Flatpak integration and `paru` AUR helper. No other AUR packages are installed automatically.
 - Flatpak and Flathub are configured by a retrying first-boot system service after D-Bus and network are available; that service then installs Bottles. It does not try to use Flatpak's system helper inside `arch-chroot`.
