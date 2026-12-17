@@ -21,3 +21,19 @@ jobs:
       - name: Run static tests
         shell: bash
         run: bash tests/run-static-tests.sh
+
+  package-resolution:
+    name: Resolve full package set in a live Arch container
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Resolve packages against current Arch and CachyOS databases
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            archlinux:latest \
+            bash -lc 'bash tests/package-resolution.sh'
