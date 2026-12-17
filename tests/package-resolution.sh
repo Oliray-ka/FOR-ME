@@ -79,13 +79,13 @@ trap 'rm -rf -- "$TEMP_DIR"' EXIT
 log "Creating a local initramfs virtual provider for Arch kernel dependency resolution."
 PROVIDER_REPO="$TEMP_DIR/olios-local-repo"
 PROVIDER_ROOT="$TEMP_DIR/olios-provider-root"
-PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-1-any.pkg.tar.zst"
+PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-2-any.pkg.tar.zst"
 mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
 chmod 0755 "$TEMP_DIR" "$PROVIDER_REPO"
 cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
 pkgname = olios-initramfs-provider
 pkgbase = olios-initramfs-provider
-pkgver = 1.0-1
+pkgver = 1.0-2
 pkgdesc = Local virtual initramfs dependency provider for OliOS kernels
 url = https://github.com/Oliray-ka/FOR-ME
 builddate = $(date +%s)
@@ -93,7 +93,6 @@ packager = OliOS
 size = 0
 arch = any
 license = custom
-depend = mkinitcpio
 provides = initramfs
 PKGINFO
 bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG"
