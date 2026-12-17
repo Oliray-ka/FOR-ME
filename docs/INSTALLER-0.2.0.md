@@ -6,8 +6,8 @@
 2. Requires x86-64-v3 support before enabling the CachyOS v3 kernel repository.
 3. Targets only `/dev/nvme0n1p2`. Verifies ext4, 75–100 GiB, GPT, non-removable NVMe, exact SSD model `PSEJN512GA87EC0`, and the expected large NTFS sibling partition.
 4. Finds a Windows EFI partition by the GPT ESP type and `EFI/Microsoft/Boot/bootmgfw.efi`. It chooses only a unique candidate; ambiguous candidates abort.
-5. Checks free space on the EFI partition, resolves the complete package set, downloads the packages and dependencies, verifies the rEFInd ext4 driver, and downloads the pinned Glassy theme and component orchestrator.
-6. Only after these checks does it run `wipefs` and `mkfs.ext4` on the fixed target partition.
+5. Checks free space on the EFI partition, resolves and downloads every target package and dependency (including both kernels) to the live cache, verifies the rEFInd ext4 driver, and downloads the pinned Glassy theme and component orchestrator.
+6. Only after these checks does it run `wipefs` and `mkfs.ext4` on the fixed target partition. `pacstrap` installs the Arch base and fallback kernel first; the CachyOS key is imported into the new system before installing the CachyOS kernel from the pre-fetched package cache.
 
 ## Boot and account
 
@@ -18,8 +18,8 @@ The new account gets a random password stored in its home directory with mode `0
 ## Component staging
 
 - Mayonnaise is built from a pinned upstream revision and installed as a native Arch package.
-- Caelestia KDE is cloned at pinned commit `f2c96d603adc5edd20a993570bbae74d614b5655` and built on first Plasma Wayland login, capped at two jobs. The upstream AUR installer and Hyprland session are not used.
-- Bottles uses the previously tested OliOS integration archive with its SHA-256 verification.
+- Caelestia KDE is cloned at pinned commit `f2c96d603adc5edd20a993570bbae74d614b5655` and configured on first Plasma Wayland login. Its wallpaper pack, KDE settings, lock-screen greeter, KWin integration and user service are set up without the upstream AUR installer or a Hyprland session. A compatible upstream prebuilt is preferred; a source build fallback is capped at two jobs.
+- Bottles uses the previously tested OliOS integration archive with its SHA-256 verification. Flathub and Bottles are installed by a retrying systemd service after first boot, when network and system D-Bus are available; Flatpak's system helper is not invoked inside `arch-chroot`.
 - `paru-bin` is built from a PKGBUILD matching the Arch AUR recipe for version 2.2.1, with the published x86_64 SHA-256. No additional AUR applications are installed.
 
 ## Verification status
