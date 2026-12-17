@@ -4,6 +4,7 @@ set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
 CAELESTIA_COMMIT="f2c96d603adc5edd20a993570bbae74d614b5655"
+CAELESTIA_TAG="v2.8.0"
 BUNDLE_DIR="$HOME/.local/share/olios/caelestia-kde"
 STATE_DIR="$HOME/.local/state/olios"
 LOG_FILE="$STATE_DIR/caelestia-first-login.log"
@@ -35,11 +36,16 @@ mkdir -p "$(dirname "$BUNDLE_DIR")"
 if [[ ! -d "$BUNDLE_DIR/.git" ]]; then
     git clone --filter=blob:none https://github.com/caelestia-kde/caelestia.git "$BUNDLE_DIR"
 fi
-git -C "$BUNDLE_DIR" fetch --depth 1 origin "$CAELESTIA_COMMIT"
-# Also fetch the real main tip: Caelestia only permits a matching official prebuilt
-# when the pinned source commit is still the upstream main tip (or an exact release tag).
-git -C "$BUNDLE_DIR" fetch --depth 1 origin main
-git -C "$BUNDLE_DIR" checkout -B main "$CAELESTIA_COMMIT"
+# Fetch the exact upstream release tag. The upstream build script accepts a
+# prebuilt only for an exact release tag or the current main tip; pinning the
+# tag keeps the source deterministic and lets it use its verified release asset.
+git -C "$BUNDLE_DIR" fetch --depth 1 origin "refs/tags/$CAELESTIA_TAG:refs/tags/$CAELESTIA_TAG"
+FETCHED_COMMIT="$(git -C "$BUNDLE_DIR" rev-parse "$CAELESTIA_TAG^{commit}")"
+[[ "$FETCHED_COMMIT" == "$CAELESTIA_COMMIT" ]] || {
+    log "The Caelestia release tag does not match the pinned commit; refusing to continue."
+    exit 1
+}
+git -C "$BUNDLE_DIR" checkout --detach "$CAELESTIA_TAG"
 git -C "$BUNDLE_DIR" submodule sync --recursive
 git -C "$BUNDLE_DIR" submodule update --init --recursive --depth 1 --jobs 2
 
@@ -59,6 +65,7 @@ export INSTALL_THUNAR=false
 export INSTALL_VSCODE=false INSTALL_ZED=false
 export INSTALL_SPICETIFY=false INSTALL_DISCORD=false INSTALL_TODOIST=false
 export INSTALL_FIREFOX_THEME=false
+export APPLY_LOCKSCREEN=true
 
 # Install the optional Caelestia CAVA SDK through the upstream release verifier.
 # Its GitHub release digest is resolved at download time; unverified archives are refused.
