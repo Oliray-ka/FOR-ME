@@ -96,12 +96,12 @@ bash "$BUNDLE_DIR/scripts/09-system-tweaks.sh"
 bash "$BUNDLE_DIR/scripts/10-autostart.sh"
 
 log "Applying OliOS cursor defaults and Russian Mayonnaise locale."
-kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme breeze-dark
+kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme breeze_cursors
 kwriteconfig6 --file kcminputrc --group Mouse --key cursorSize 24
 for gtk_version in 3.0 4.0; do
     gtk_settings="$HOME/.config/gtk-$gtk_version/settings.ini"
     install -d -m 0755 "$(dirname "$gtk_settings")"
-    kwriteconfig6 --file "$gtk_settings" --group Settings --key gtk-cursor-theme-name breeze-dark
+    kwriteconfig6 --file "$gtk_settings" --group Settings --key gtk-cursor-theme-name breeze_cursors
     kwriteconfig6 --file "$gtk_settings" --group Settings --key gtk-cursor-theme-size 24
 done
 install -d -m 0755 "$HOME/.config/environment.d"
