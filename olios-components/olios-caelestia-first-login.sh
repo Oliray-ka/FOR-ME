@@ -44,7 +44,8 @@ export BUNDLE_DIR
 export BASE_DISTRO=arch
 export CI=1 NONINTERACTIVE=1 CAELESTIA_SETUP_RUNNING=1 CAELESTIA_FRESH_INSTALL=1
 export CONFIRM_ARG=--noconfirm
-export CAELESTIA_FORCE_BUILD_SHELL=true
+# Prefer upstream's compatible release artifact when available; the upstream script
+# validates its shared-library dependencies and falls back to a local build if needed.
 export CAELESTIA_BUILD_JOBS=2
 export CMAKE_BUILD_PARALLEL_LEVEL=2
 export APPLY_DARKLY=false
