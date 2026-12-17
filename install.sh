@@ -283,7 +283,38 @@ curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$HAPP_URL" -o "$HAPP_STA
 HAPP_ACTUAL_SHA256="$(sha256sum "$HAPP_STAGE" | awk '{print $1}')"
 [[ "$HAPP_ACTUAL_SHA256" == "$HAPP_SHA256" ]] || die "Happ SHA-256 mismatch. No partition has been formatted."
 bsdtar -tf "$HAPP_STAGE" > "$WORK_DIR/happ-package-files.txt" || die "Could not inspect the Happ package archive."
-HAPP_PKGINFO_ENTRY="$(grep -m1 -E '(^|/)\.PKGINFO    base base-devel linux linux-headers efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
+HAPP_PKGINFO_ENTRY="$(awk '/(^|\/)\.PKGINFO$/ {print; exit}' "$WORK_DIR/happ-package-files.txt")"
+[[ -n "$HAPP_PKGINFO_ENTRY" ]] || die "The Happ package has no .PKGINFO metadata."
+bsdtar -xOf "$HAPP_STAGE" "$HAPP_PKGINFO_ENTRY" > "$WORK_DIR/happ.PKGINFO" \
+    || die "Could not read the Happ package metadata."
+HAPP_PKG_NAME="$(sed -n 's/^pkgname = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
+HAPP_PKG_ARCH="$(sed -n 's/^arch = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
+[[ "$HAPP_PKG_NAME" =~ ^[a-z0-9][a-z0-9@._+-]*$ && ( "$HAPP_PKG_ARCH" == "x86_64" || "$HAPP_PKG_ARCH" == "any" ) ]] \
+    || die "The downloaded Happ archive is not a valid x86_64 Arch package."
+HAPP_DEPENDENCIES=()
+while IFS= read -r dependency; do
+    package="${dependency%%[<=>]*}"
+    [[ "$package" =~ ^[a-zA-Z0-9@._+-]+$ ]] || die "Invalid Happ dependency in package metadata."
+    HAPP_DEPENDENCIES+=("$package")
+done < <(sed -n 's/^depend = //p' "$WORK_DIR/happ.PKGINFO")
+if (( ${#HAPP_DEPENDENCIES[@]} )); then
+    mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
+fi
+
+ARDUINO_IDE_STAGE="$WORK_DIR/Arduino-IDE.AppImage"
+curl -fL --retry 3 --connect-timeout 15 --max-time 1200 "$ARDUINO_IDE_URL" -o "$ARDUINO_IDE_STAGE" \
+    || die "Could not download Arduino IDE. No partition has been formatted."
+ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
+[[ "$ARDUINO_IDE_ACTUAL_SHA256" == "$ARDUINO_IDE_SHA256" ]] \
+    || die "Arduino IDE SHA-256 mismatch. No partition has been formatted."
+[[ "$(od -An -t x1 -N4 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] \
+    || die "Arduino IDE download is not an ELF AppImage."
+chmod 0755 "$ARDUINO_IDE_STAGE"
+
+log "Preflighting the exact OliOS package set before formatting."
+CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
+PACKAGES=(
+    base base-devel linux linux-headers efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
     sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
     networkmanager iwd
     telegram-desktop discord
@@ -500,378 +531,6 @@ rm -f /root/olios-cachyos-key.asc
 pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
 pacman -U --noconfirm /root/olios-happ.pkg.tar.zst
 rm -f /root/olios-happ.pkg.tar.zst
-
-systemctl enable sddm.service
-systemctl enable NetworkManager.service
-systemctl enable iwd.service
-systemctl enable systemd-timesyncd.service
-systemctl enable fstrim.timer
-systemctl enable power-profiles-daemon.service
-systemctl enable bluetooth.service
-systemctl enable cups.service
-systemctl enable avahi-daemon.service
-systemctl set-default graphical.target
-
-install -d -m 0755 /etc/sddm.conf.d
-cat > /etc/sddm.conf.d/10-olios-autologin.conf <<EOF
-[Autologin]
-User=$USERNAME
-Session=$SESSION_ID
-Relogin=false
-EOF
-cat > /etc/sddm.conf.d/20-olios-cursor.conf <<'SDDM'
-[Theme]
-CursorTheme=breeze_cursors
-CursorSize=24
-SDDM
-
-# GRUB uses the shared Windows ESP without formatting it or replacing Microsoft files.
-set_grub_default() {
-    local key="$1" value="$2"
-    if grep -q "^$key=" /etc/default/grub; then
-        sed -i "/^$key=/c\\$key=$value" /etc/default/grub
-    else
-        printf '%s=%s\n' "$key" "$value" >> /etc/default/grub
-    fi
-}
-set_grub_default GRUB_DEFAULT '"0"'
-set_grub_default GRUB_TIMEOUT '8'
-set_grub_default GRUB_TIMEOUT_STYLE 'menu'
-set_grub_default GRUB_DISTRIBUTOR '"OliOS"'
-set_grub_default GRUB_GFXMODE 'auto'
-set_grub_default GRUB_GFXPAYLOAD_LINUX 'keep'
-set_grub_default GRUB_THEME '"/usr/share/grub/themes/breeze/theme.txt"'
-set_grub_default GRUB_DISABLE_OS_PROBER 'true'
-set_grub_default GRUB_PRELOAD_MODULES '"part_gpt fat"'
-
-cat >> /etc/grub.d/40_custom <<EOF
-
-menuentry 'Windows Boot Manager' --class windows --class os {
-    insmod part_gpt
-    insmod fat
-    search --no-floppy --fs-uuid --set=root $ESP_UUID
-    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
-}
-EOF
-
-if [[ -L /efi/EFI/OliOS ]]; then
-    echo "EFI/OliOS is a symlink; refusing to write through it." >&2
-    exit 1
-fi
-if [[ -e /efi/EFI/OliOS && ! -d /efi/EFI/OliOS ]]; then
-    echo "EFI/OliOS exists but is not a directory." >&2
-    exit 1
-fi
-if [[ -d /efi/EFI/OliOS ]]; then
-    cp -a /efi/EFI/OliOS "/efi/EFI/OliOS-backup-$(date +%Y%m%d-%H%M%S)"
-fi
-
-# Remove obsolete Linux boot entries before installing a fresh GRUB entry.
-while IFS=$'\t' read -r old_id old_label; do
-    [[ "$old_id" =~ ^[0-9A-Fa-f]{4}$ ]] || continue
-    case "${old_label,,}" in
-        *furros*|*furos*|*olios\ refind*|*olios\ grub*|olios)
-            efibootmgr --bootnum "$old_id" --delete-bootnum
-            ;;
-    esac
-done < <(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+(.*)$/\1\t\2/p')
-
-grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=OliOS --recheck
-grub-mkconfig -o /boot/grub/grub.cfg
-grep -Fq 'Windows Boot Manager' /boot/grub/grub.cfg
-grep -Fq 'linux-cachyos' /boot/grub/grub.cfg
-grep -Fq 'vmlinuz-linux' /boot/grub/grub.cfg
-
-# No ZRAM, passwordless sudo, empty account password, or unrelated hardware drivers.
-CHROOT
-
-# Copy only saved Wi-Fi profiles with root-only permissions. Both sources are optional.
-if [[ -d /var/lib/iwd ]]; then
-    shopt -s nullglob
-    IWD_PROFILES=(/var/lib/iwd/*.psk /var/lib/iwd/*.open /var/lib/iwd/*.8021x)
-    if (( ${#IWD_PROFILES[@]} )); then
-        install -d -m 0700 -o root -g root "$MNT/var/lib/iwd"
-        for profile in "${IWD_PROFILES[@]}"; do
-            [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/var/lib/iwd/$(basename "$profile")"
-        done
-    fi
-    shopt -u nullglob
-fi
-if [[ -d /etc/NetworkManager/system-connections ]]; then
-    shopt -s nullglob
-    NM_PROFILES=(/etc/NetworkManager/system-connections/*.nmconnection)
-    if (( ${#NM_PROFILES[@]} )); then
-        install -d -m 0700 -o root -g root "$MNT/etc/NetworkManager/system-connections"
-        for profile in "${NM_PROFILES[@]}"; do
-            [[ -f "$profile" ]] && install -m 0600 -o root -g root "$profile" "$MNT/etc/NetworkManager/system-connections/$(basename "$profile")"
-        done
-    fi
-    shopt -u nullglob
-fi
-
-log "Verifying the GRUB UEFI entry created by grub-install."
-GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS$/\1/p' | tail -n1)"
-[[ "$GRUB_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "grub-install did not create an OliOS UEFI entry."
-CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
-[[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
-NEW_BOOT_ORDER="$GRUB_BOOT_ID"
-IFS=',' read -r -a ORDER_ENTRIES <<<"$CURRENT_BOOT_ORDER"
-for entry in "${ORDER_ENTRIES[@]}"; do
-    [[ -n "$entry" && "${entry^^}" != "${GRUB_BOOT_ID^^}" ]] || continue
-    NEW_BOOT_ORDER+=",$entry"
-done
-efibootmgr --bootorder "$NEW_BOOT_ORDER"
-
-printf 'OliOS initial password: %s\n\nChange it after first login with: passwd\n' "$INITIAL_PASSWORD" \
-    > "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
-
-log "Installing the prebuilt OliOS components and scheduling Caelestia first-login setup."
-if ! OLIOS_INSTALL_MAYONNAISE=1 MAYONNAISE_JOBS=2 OLIOS_INSTALL_BOTTLES=1 \
-    bash "$COMPONENT_SCRIPT" "$MNT" "$USERNAME"; then
-    die "A required desktop component failed. The system was not rebooted; inspect $MNT/var/log/olios-components.log."
-fi
-
-mkdir -p "$MNT/var/log"
-cp "$LOG_FILE" "$MNT/var/log/olios-install.log" || true
-sync
-umount -R "$MNT"
-TARGET_MOUNTED_BY_SCRIPT=0
-sync
-
-ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (existing Windows EFI, not formatted)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$THORIUM_VERSION"
-printf '\n[OliOS] Rebooting into OliOS.\n'
-sync
-reboot
- "$WORK_DIR/happ-package-files.txt" || true)"
-[[ -n "$HAPP_PKGINFO_ENTRY" ]] || die "The Happ package has no .PKGINFO metadata."
-bsdtar -xOf "$HAPP_STAGE" "$HAPP_PKGINFO_ENTRY" > "$WORK_DIR/happ.PKGINFO" \
-    || die "Could not read the Happ package metadata."
-HAPP_PKG_NAME="$(sed -n 's/^pkgname = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
-HAPP_PKG_ARCH="$(sed -n 's/^arch = //p' "$WORK_DIR/happ.PKGINFO" | head -n1)"
-[[ "$HAPP_PKG_NAME" =~ ^[a-z0-9][a-z0-9@._+-]*$ && "$HAPP_PKG_ARCH" == "x86_64" ]] \
-    || die "The downloaded Happ archive is not a valid x86_64 Arch package."
-HAPP_DEPENDENCIES=()
-while IFS= read -r dependency; do
-    package="\${dependency%%[<=>]*}"
-    [[ "$package" =~ ^[a-zA-Z0-9@._+-]+$ ]] || die "Invalid Happ dependency in package metadata."
-    HAPP_DEPENDENCIES+=("$package")
-done < <(sed -n 's/^depend = //p' "$WORK_DIR/happ.PKGINFO")
-if (( \${#HAPP_DEPENDENCIES[@]} )); then
-    mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "\${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
-fi
-
-ARDUINO_IDE_STAGE="$WORK_DIR/Arduino-IDE.AppImage"
-curl -fL --retry 3 --connect-timeout 15 --max-time 1200 "$ARDUINO_IDE_URL" -o "$ARDUINO_IDE_STAGE" \
-    || die "Could not download Arduino IDE. No partition has been formatted."
-ARDUINO_IDE_ACTUAL_SHA256="$(sha256sum "$ARDUINO_IDE_STAGE" | awk '{print $1}')"
-[[ "$ARDUINO_IDE_ACTUAL_SHA256" == "$ARDUINO_IDE_SHA256" ]] \
-    || die "Arduino IDE SHA-256 mismatch. No partition has been formatted."
-[[ "$(od -An -t x1 -N4 "$ARDUINO_IDE_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] \
-    || die "Arduino IDE download is not an ELF AppImage."
-chmod 0755 "$ARDUINO_IDE_STAGE"
-
-log "Preflighting the exact OliOS package set before formatting."
-CACHY_PACKAGES=(linux-cachyos linux-cachyos-headers)
-PACKAGES=(
-    base base-devel linux linux-headers efibootmgr linux-firmware-amdgpu linux-firmware-realtek intel-ucode archlinux-keyring
-    sudo git curl wget rsync ca-certificates python python-pip python-pipx python-virtualenv desktop-file-utils
-    networkmanager iwd
-    telegram-desktop discord
-    plasma-desktop plasma-workspace plasma-nm plasma-pa plasma-systemmonitor
-    kwin polkit-kde-agent
-    sddm sddm-kcm dolphin dolphin-plugins ark konsole systemsettings xdg-desktop-portal xdg-desktop-portal-kde
-    qt6-wayland xorg-xwayland
-    grub breeze-grub flatpak
-    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pavucontrol
-    mesa libva vulkan-radeon vulkan-icd-loader lib32-mesa lib32-libva lib32-vulkan-radeon lib32-vulkan-icd-loader
-    xdg-utils xdg-user-dirs noto-fonts noto-fonts-emoji tzdata
-    ttf-jetbrains-mono-nerd ttf-material-symbols-variable ttf-cascadia-code-nerd
-    cmake ninja ccache pkgconf extra-cmake-modules qt6-tools qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-5compat qt6-multimedia qt6-imageformats
-    kglobalaccel kglobalacceld kguiaddons kcoreaddons kconfig kwindowsystem kpipewire krunner baloo networkmanager-qt
-    pulseaudio-qt libpipewire aubio libqalculate lm_sensors fftw libx11 protobuf openssl libpulse libsecret ksshaskpass
-    wl-clipboard cliphist wl-clip-persist inotify-tools trash-cli jq power-profiles-daemon ffmpeg sdl3 shaderc fontconfig
-    quickshell matugen fish foot eza fastfetch starship btop fuzzel swappy satty spectacle slurp grim brightnessctl
-    imagemagick ripgrep lazygit pciutils print-manager kde-gtk-config papirus-icon-theme adw-gtk-theme
-    ydotool avahi sndio bluez bluez-utils cups fuse2
-    breeze-cursors mangohud lib32-mangohud android-tools android-udev
-    platformio-core platformio-core-udev esptool arduino-cli avrdude openocd
-    usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata
-)
-ALL_PACKAGES=("${PACKAGES[@]}" "${CACHY_PACKAGES[@]}")
-pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan.txt \
-    || die "One or more packages are unavailable/signature resolution failed. Target has not been formatted."
-(( $(wc -l < /tmp/olios-package-plan.txt) > 0 )) || die "Arch returned an empty package plan."
-
-# Resolve and download every target package and dependency while the target disk is
-# still untouched. pacstrap will reuse /var/cache/pacman/pkg after formatting.
-log "Downloading the complete package set before any destructive disk operation."
-pacman -Sw --noconfirm -- "${ALL_PACKAGES[@]}" \
-    || die "A target package or dependency could not be downloaded/verified. No partition has been formatted."
-
-WORK_DIR="$(mktemp -d /tmp/olios-installer.XXXXXX)"
-log "Checking the prefetched GRUB and Breeze theme packages before formatting."
-GRUB_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-BREEZE_GRUB_PACKAGE="$(find /var/cache/pacman/pkg -maxdepth 1 -type f -name 'breeze-grub-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
-[[ -n "$GRUB_PACKAGE" && -n "$BREEZE_GRUB_PACKAGE" ]] || die "GRUB or the Breeze GRUB theme was not downloaded."
-bsdtar -tf "$GRUB_PACKAGE" > "$WORK_DIR/grub-package-files.txt" || die "Could not inspect the GRUB package archive."
-bsdtar -tf "$BREEZE_GRUB_PACKAGE" > "$WORK_DIR/breeze-grub-package-files.txt" || die "Could not inspect the Breeze GRUB package archive."
-grep -Fxq 'usr/bin/grub-install' "$WORK_DIR/grub-package-files.txt" || die "The GRUB package is incomplete."
-grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' "$WORK_DIR/breeze-grub-package-files.txt" || die "The Breeze GRUB theme package is incomplete."
-
-log "Downloading the pinned Thorium AVX2 AppImage before formatting."
-THORIUM_STAGE="$WORK_DIR/Thorium.AppImage"
-curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$THORIUM_URL" -o "$THORIUM_STAGE" || die "Could not download Thorium. No partition has been formatted."
-THORIUM_ACTUAL_SHA256="$(sha256sum "$THORIUM_STAGE" | awk '{print $1}')"
-[[ "$THORIUM_ACTUAL_SHA256" == "$THORIUM_SHA256" ]] || die "Thorium AppImage SHA-256 mismatch. No partition has been formatted."
-[[ "$(od -An -t x1 -N4 "$THORIUM_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] || die "Thorium download is not an ELF AppImage."
-chmod 0755 "$THORIUM_STAGE"
-
-COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
-curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
-    || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
-chmod 700 "$COMPONENT_SCRIPT"
-
-log "Hardware profile verified."
-printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
-printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
-printf '  Windows EFI : %s on %s\n' "$ESP" "$ESP_DISK"
-printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
-printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
-printf '  Disk table  : will not be modified\n'
-printf '  Windows EFI : will not be formatted\n'
-
-if (( DRY_RUN )); then
-    ok "All preflight checks passed. Dry run: no partitions were changed."
-    exit 0
-fi
-
-USERNAME="$EXPECTED_USER"
-TIMEZONE="$EXPECTED_TIMEZONE"
-[[ -f "/usr/share/zoneinfo/$TIMEZONE" ]] || die "Timezone $TIMEZONE was not found."
-[[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "Invalid configured username."
-
-log "Formatting only $TARGET as ext4."
-wipefs --all --force "$TARGET"
-mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file "$TARGET"
-mkdir -p "$MNT" "$ESP_MNT"
-mount "$TARGET" "$MNT"
-TARGET_MOUNTED_BY_SCRIPT=1
-mount "$ESP" "$ESP_MNT"
-
-log "Installing the Arch + Plasma 6 base and both kernels."
-pacstrap -K -c "$MNT" "${PACKAGES[@]}"
-
-log "Installing verified Thorium AppImage."
-install -d -m 0755 "$MNT/opt/thorium" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
-install -m 0755 "$THORIUM_STAGE" "$MNT/opt/thorium/Thorium.AppImage"
-ln -sfn /opt/thorium/Thorium.AppImage "$MNT/usr/local/bin/thorium"
-cat > "$MNT/usr/share/applications/thorium.desktop" <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=Thorium
-GenericName=Web Browser
-Comment=Thorium Chromium-based web browser
-Exec=/opt/thorium/Thorium.AppImage %U
-TryExec=/opt/thorium/Thorium.AppImage
-Icon=web-browser
-Terminal=false
-StartupNotify=true
-StartupWMClass=thorium-browser
-Categories=Network;WebBrowser;
-MimeType=text/html;application/xhtml+xml;application/xml;image/webp;x-scheme-handler/http;x-scheme-handler/https;
-DESKTOP
-chmod 0644 "$MNT/usr/share/applications/thorium.desktop"
-# Seed the new system package cache from already downloaded and verified files.
-mkdir -p "$MNT/var/cache/pacman/pkg" "$MNT/var/lib/pacman/sync"
-cp -an /var/cache/pacman/pkg/*.pkg.tar.* "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
-cp -an /var/cache/pacman/pkg/*.sig "$MNT/var/cache/pacman/pkg/" 2>/dev/null || true
-cp -a /var/lib/pacman/sync/. "$MNT/var/lib/pacman/sync/"
-install -m 0600 "$CACHYOS_KEY_EXPORT" "$MNT/root/olios-cachyos-key.asc"
-SESSION_FILE="$(find "$MNT/usr/share/wayland-sessions" -maxdepth 1 -type f -name 'plasma*.desktop' -print 2>/dev/null | sort | head -n1)"
-[[ -n "$SESSION_FILE" ]] || die "No Plasma Wayland session file was installed."
-SESSION_ID="$(basename "$SESSION_FILE" .desktop)"
-ESP_UUID="$(blkid -s UUID -o value "$ESP")"
-[[ -n "$ESP_UUID" ]] || die "Could not read the Windows EFI UUID."
-cp /etc/pacman.conf "$MNT/etc/pacman.conf"
-cp /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
-
-log "Generating fstab; the shared EFI partition is mounted at /efi and remains untouched."
-genfstab -U "$MNT" > "$MNT/etc/fstab"
-grep -q '[[:space:]]/efi[[:space:]]' "$MNT/etc/fstab" || die "The EFI partition did not appear in fstab."
-sed -i -E '/[[:space:]]\/efi[[:space:]]/ { s/(^|,)fmask=[^,]+/\1fmask=0077/; s/(^|,)dmask=[^,]+/\1dmask=0077/; }' "$MNT/etc/fstab"
-
-# Generate a one-time password for the autologin account. SDDM logs in automatically,
-# but sudo still requires a real password. The user-owned file is mode 0600.
-INITIAL_PASSWORD="$(openssl rand -base64 24 | tr -d '\n')"
-INITIAL_PASSWORD_HASH="$(printf '%s' "$INITIAL_PASSWORD" | openssl passwd -6 -stdin)"
-[[ "$INITIAL_PASSWORD_HASH" == '$6$'* ]] || die "Could not generate the initial password hash."
-
-log "Configuring locale, accounts, Wayland session and essential services."
-arch-chroot "$MNT" /bin/bash -s -- "$USERNAME" "$TIMEZONE" "$INITIAL_PASSWORD_HASH" "$SESSION_ID" "$ESP_UUID" <<'CHROOT'
-set -Eeuo pipefail
-USERNAME="$1"
-TIMEZONE="$2"
-PASSWORD_HASH="$3"
-SESSION_ID="$4"
-ESP_UUID="$5"
-
-ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
-hwclock --systohc
-sed -i 's/^#ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
-sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
-locale-gen
-cat > /etc/locale.conf <<'LOCALE'
-LANG=ru_RU.UTF-8
-LC_MESSAGES=ru_RU.UTF-8
-LOCALE
-cat > /etc/vconsole.conf <<'VCONSOLE'
-KEYMAP=us
-VCONSOLE
-echo 'olios' > /etc/hostname
-cat > /etc/olios-release <<'RELEASE'
-NAME="OliOS"
-PRETTY_NAME="OliOS (Arch Linux base)"
-ID=olios
-ID_LIKE=arch
-BUILD_ID=rolling
-ANSI_COLOR="1;33"
-HOME_URL="https://github.com/Oliray-ka/FOR-ME"
-SUPPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
-BUG_REPORT_URL="https://github.com/Oliray-ka/FOR-ME/issues"
-RELEASE
-cat > /etc/hosts <<'HOSTS'
-127.0.0.1 localhost
-::1 localhost
-127.0.1.1 olios.localdomain olios
-HOSTS
-
-getent group wheel >/dev/null || groupadd wheel
-useradd --create-home --groups wheel --shell /bin/bash "$USERNAME"
-usermod --password "$PASSWORD_HASH" "$USERNAME"
-passwd --lock root
-install -d -m 0755 /etc/sudoers.d
-printf '%%wheel ALL=(ALL:ALL) ALL\n' > /etc/sudoers.d/10-wheel
-chmod 0440 /etc/sudoers.d/10-wheel
-visudo -cf /etc/sudoers.d/10-wheel
-
-# Use NetworkManager with iwd as its Wi-Fi backend. The iwd service is enabled.
-install -d /etc/NetworkManager/conf.d
-cat > /etc/NetworkManager/conf.d/20-wifi-backend.conf <<'IWD'
-[device]
-wifi.backend=iwd
-IWD
-
-# Signed CachyOS EEVDF kernel; keep Arch linux as a bootable fallback.
-pacman-key --init
-pacman-key --populate archlinux
-pacman-key --import /root/olios-cachyos-key.asc
-pacman-key --lsign-key F3B607488DB35A47
-rm -f /root/olios-cachyos-key.asc
-pacman -S --needed --noconfirm linux-cachyos linux-cachyos-headers
 
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
