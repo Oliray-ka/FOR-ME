@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.9 — private hardware profile
+# OliOS installer 0.3.10 — private hardware profile
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
