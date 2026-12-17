@@ -84,7 +84,7 @@ grep -Fq 'pacman -U --noconfirm /root/olios-happ.pkg.tar.zst' "$INSTALLER" || fa
 grep -Fq 'ARDUINO_IDE_VERSION="2.3.11"' "$INSTALLER" || fail "Pinned Arduino IDE release missing"
 grep -Fq 'ARDUINO_IDE_SHA256="f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"' "$INSTALLER" || fail "Arduino IDE SHA-256 is not pinned"
 grep -Fq 'Exec=/opt/arduino-ide/Arduino-IDE.AppImage %U' "$INSTALLER" || fail "Arduino IDE desktop launcher missing"
-grep -Fq 'telegram-desktop discord' "$PACKAGE_BLOCK" || fail "Telegram and Discord are not installed"
+grep -Fq 'telegram-desktop discord' <<<"$PACKAGE_BLOCK" || fail "Telegram and Discord are not installed"
 pass "Telegram, Discord, verified Happ package and official Arduino IDE AppImage"
 
 
