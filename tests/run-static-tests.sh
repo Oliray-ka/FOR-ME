@@ -79,6 +79,7 @@ grep -Fq 'MAYONNAISE_JOBS' "$COMPONENTS" || fail "Mayonnaise integration missing
 grep -Fq 'install-bottles-integration.sh' "$COMPONENTS" || fail "Bottles integration missing"
 grep -Fq 'olios-firstboot-flatpak.service' "$COMPONENTS" || fail "Bottles first-boot service missing"
 grep -Fq 'flatpak remote-add --if-not-exists --system flathub' "$COMPONENTS" || fail "Flathub first-boot setup missing"
+grep -Fq 'olios-uinput.conf' "$COMPONENTS" || fail "uinput module autoload missing"
 grep -Fq 'CAELESTIA_TAG="v2.8.0"' "$CAELESTIA" || fail "Caelestia release tag is not pinned"
 grep -Fq 'f2c96d603adc5edd20a993570bbae74d614b5655' "$CAELESTIA" || fail "Caelestia commit is not pinned"
 grep -Fq 'refs/tags/$CAELESTIA_TAG:refs/tags/$CAELESTIA_TAG' "$CAELESTIA" || fail "Caelestia release tag is not fetched explicitly"
