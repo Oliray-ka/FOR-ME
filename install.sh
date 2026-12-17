@@ -385,6 +385,7 @@ PROVIDER_REPO="$WORK_DIR/olios-local-repo"
 PROVIDER_ROOT="$WORK_DIR/olios-provider-root"
 PROVIDER_PKG="$PROVIDER_REPO/olios-initramfs-provider-1.0-1-any.pkg.tar.zst"
 mkdir -p "$PROVIDER_REPO" "$PROVIDER_ROOT"
+chmod 0755 "$WORK_DIR" "$PROVIDER_REPO"
 cat > "$PROVIDER_ROOT/.PKGINFO" <<PKGINFO
 pkgname = olios-initramfs-provider
 pkgbase = olios-initramfs-provider
