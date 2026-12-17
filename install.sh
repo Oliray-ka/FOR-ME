@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OliOS installer 0.3.16 — explicit UEFI entry creation
+# OliOS installer 0.3.17 — tolerate UEFI device-path suffix
 # Run from the official Arch Linux ISO in UEFI mode.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
-OLIOS_VERSION="0.3.16"
+OLIOS_VERSION="0.3.17"
 REPO_RAW="https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main"
 TARGET_DEFAULT="/dev/nvme0n1p2"
 EXPECTED_DISK_MODEL="PSEJN512GA87EC0"
@@ -71,7 +71,7 @@ trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.16 installer
+OliOS 0.3.17 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
@@ -776,13 +776,13 @@ fi
 log "Creating the OliOS UEFI entry from the live environment (outside chroot)."
 GRUB_EFI_FILE="$MNT/efi/EFI/OliOS/grubx64.efi"
 [[ -s "$GRUB_EFI_FILE" ]] || die "GRUB EFI loader is missing at $GRUB_EFI_FILE."
-if ! efibootmgr | grep -Eq '^Boot[0-9A-Fa-f]{4}\\*?[[:space:]]+OliOS([[:space:]]|$)'; then
+if ! efibootmgr | grep -Eq '^Boot[0-9A-Fa-f]{4}\*?[[:space:]]+OliOS([[:space:]]|$)'; then
     efibootmgr --create --disk "$ESP_DISK" --part "$ESP_PARTNUM" --label "OliOS" --loader '\EFI\OliOS\grubx64.efi' \
         || die "Firmware refused to create the OliOS UEFI entry."
 fi
 
 log "Verifying the GRUB UEFI entry created by efibootmgr."
-GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS$/\1/p' | tail -n1)"
+GRUB_BOOT_ID="$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+OliOS([[:space:]].*)?$/\1/p' | tail -n1)"
 [[ "$GRUB_BOOT_ID" =~ ^[0-9A-Fa-f]{4}$ ]] || die "grub-install did not create an OliOS UEFI entry."
 CURRENT_BOOT_ORDER="$(efibootmgr | sed -n 's/^BootOrder: //p' | tr -d '[:space:]')"
 [[ -n "$CURRENT_BOOT_ORDER" ]] || die "Cannot read BootOrder after creating the OliOS entry."
