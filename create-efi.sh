@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# OliOS standalone EFI partition creator
-# Run from the official Arch ISO as root. This script only prepares nvme0n1p3.
+# OliOS standalone EFI partition preparer
+# Run from the official Arch ISO as root. It creates p3 and only shrinks p2 when safely required.
 set -Eeuo pipefail
 export LANG=C LC_ALL=C
 
@@ -50,6 +50,7 @@ DISK_SECTORS="$(blockdev --getsz "$DISK")"
 if (( PART_COUNT == 3 )); then
     ESP="${DISK}p3"
     [[ -b "$ESP" ]] || die "GPT has p3 but its device node is missing."
+    is_mounted "$ESP" && die "p3 is already mounted. Unmount it before preparing EFI."
     [[ "$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || die "p3 exists but is not an EFI System Partition. No changes made."
     ESP_BYTES="$(blockdev --getsize64 "$ESP")"
     (( ESP_BYTES >= 511*1024*1024 && ESP_BYTES <= 513*1024*1024 )) || die "Existing p3 is not approximately 512 MiB."
@@ -120,6 +121,7 @@ partx -u "$DISK"
 udevadm settle
 ESP="${DISK}p3"
 [[ -b "$ESP" ]] || die "p3 device node did not appear. Do not rerun blindly; inspect the partition table."
+is_mounted "$ESP" && die "New p3 unexpectedly appeared mounted; refusing to format it."
 [[ "$(lsblk -dnro PARTTYPE "$ESP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" == "$ESP_GUID" ]] || die "New p3 has the wrong partition type."
 ESP_BYTES="$(blockdev --getsize64 "$ESP")"
 (( ESP_BYTES >= 511*1024*1024 && ESP_BYTES <= 513*1024*1024 )) || die "New p3 is not approximately 512 MiB."
