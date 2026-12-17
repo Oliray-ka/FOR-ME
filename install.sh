@@ -226,6 +226,8 @@ TARGET="$(readlink -f "$TARGET_DEFAULT")"
 [[ "$(lsblk -dnro TYPE "$TARGET" | tr -d '[:space:]')" == "part" ]] || die "$TARGET is not a partition."
 TARGET_FS="$(lsblk -dnro FSTYPE "$TARGET" | tr -d '[:space:]')"
 [[ "${TARGET_FS,,}" == "ext4" ]] || die "Expected existing ext4 filesystem on $TARGET; found '${TARGET_FS:-none}'."
+TARGET_UUID="$(blkid -s UUID -o value "$TARGET")"
+[[ -n "$TARGET_UUID" ]] || die "Could not read the target root filesystem UUID."
 TARGET_BYTES="$(lsblk -dnro SIZE -b "$TARGET" | tr -d '[:space:]')"
 [[ "$TARGET_BYTES" =~ ^[0-9]+$ ]] || die "Cannot read the target size."
 (( TARGET_BYTES >= 75*1024*1024*1024 && TARGET_BYTES <= 100*1024*1024*1024 )) \
@@ -484,6 +486,8 @@ mkfs.ext4 -F -L OliOS -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file 
 mkdir -p "$MNT"
 mount "$TARGET" "$MNT"
 TARGET_MOUNTED_BY_SCRIPT=1
+MOUNTED_ROOT_SOURCE="$(findmnt -rn -T "$MNT" -o SOURCE | head -n1)"
+[[ -n "$MOUNTED_ROOT_SOURCE" && "$(readlink -f "$MOUNTED_ROOT_SOURCE")" == "$(readlink -f "$TARGET")" ]] || die "The root mount does not point to the verified OliOS target partition."
 mkdir -p "$ESP_MNT"
 # pacstrap -c reads the live pacman cache path. Redirect it to the NVMe root
 # filesystem so package archives never fill the Arch ISO's RAM-backed overlay.
@@ -564,7 +568,8 @@ install -m 0600 "$HAPP_STAGE" "$MNT/root/olios-happ.pkg.tar.zst"
 
 log "Generating fstab; the dedicated OliOS EFI partition is mounted at /efi."
 genfstab -U "$MNT" > "$MNT/etc/fstab"
-grep -q '[[:space:]]/efi[[:space:]]' "$MNT/etc/fstab" || die "The EFI partition did not appear in fstab."
+grep -Eq "^UUID=${TARGET_UUID}[[:space:]]+/[[:space:]]" "$MNT/etc/fstab" || die "The verified root UUID is missing from fstab at /."
+grep -Eq "^UUID=${ESP_UUID}[[:space:]]+/efi[[:space:]]" "$MNT/etc/fstab" || die "The verified dedicated EFI UUID is missing from fstab at /efi."
 sed -i -E '/[[:space:]]\/efi[[:space:]]/ { s/(^|,)fmask=[^,]+/\1fmask=0077/; s/(^|,)dmask=[^,]+/\1dmask=0077/; }' "$MNT/etc/fstab"
 
 # Generate a one-time password for the autologin account. SDDM logs in automatically,
