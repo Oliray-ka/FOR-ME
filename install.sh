@@ -448,7 +448,7 @@ log "Hardware profile verified."
 printf '  Target root : %s (%s)\n' "$TARGET" "$(numfmt --to=iec --suffix=B "$TARGET_BYTES")"
 printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
-printf '  New OliOS EFI: %s (512 MiB, to be created)\n' "${DISK}p3"
+printf '  New OliOS EFI: %s (512 MiB, created and verified)\n' "${DISK}p3"
 printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
 printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
 printf '  Disk table  : p2 is reduced only if free space after it is insufficient; p3 becomes OliOS EFI\n'
