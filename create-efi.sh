@@ -42,7 +42,7 @@ PART_DUMP="$(sfdisk --dump "$DISK")" || die "Cannot read GPT."
 PART_COUNT="$(grep -Ec "^$DISK"'p[0-9]+[[:space:]]*:' <<<"$PART_DUMP" || true)"
 ROOT_LINE="$(grep -F "$ROOT_PART :" <<<"$PART_DUMP" || true)"
 [[ -n "$ROOT_LINE" ]] || die "Cannot find p2 in the partition table."
-read -r ROOT_START ROOT_SIZE < <(sed -E 's/.*start=([0-9]+),[[:space:]]*size=([0-9]+).*/\1 \2/' <<<"$ROOT_LINE")
+read -r ROOT_START ROOT_SIZE < <(sed -E 's/.*start=[[:space:]]*([0-9]+),[[:space:]]*size=[[:space:]]*([0-9]+).*/\1 \2/' <<<"$ROOT_LINE")
 [[ "$ROOT_START" =~ ^[0-9]+$ && "$ROOT_SIZE" =~ ^[0-9]+$ ]] || die "Cannot read p2 geometry."
 DISK_SECTORS="$(blockdev --getsz "$DISK")"
 (( $(blockdev --getss "$DISK") == SECTOR_SIZE )) || die "Unexpected logical sector size."
