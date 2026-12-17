@@ -129,6 +129,21 @@ done
 curl -fsSI --retry 2 --retry-delay 2 --connect-timeout 8 --max-time 30 https://archlinux.org/ >/dev/null \
     || die "Cannot reach archlinux.org. Check the live environment's network and clock."
 
+# Arch ISO stores its writable overlay in RAM-backed cowspace (usually only 256 MiB).
+# Pacman's disk-space check sees this live root as "/", so enlarge cowspace before
+# updating/installing any live packages. This does not change any disk partition.
+COWSPACE="/run/archiso/cowspace"
+if mountpoint -q "$COWSPACE"; then
+    log "Expanding the Arch ISO RAM overlay to 2 GiB for live package operations."
+    mount -o remount,size=2G "$COWSPACE" || die "Could not expand Arch ISO cowspace; refusing to continue with a predictable disk-space failure."
+    COWSPACE_AVAILABLE="$(df -B1 --output=avail "$COWSPACE" | tail -n1 | tr -d '[:space:]')"
+    [[ "$COWSPACE_AVAILABLE" =~ ^[0-9]+$ ]] || die "Could not measure Arch ISO cowspace after resizing."
+    (( COWSPACE_AVAILABLE >= 1024*1024*1024 )) || die "Arch ISO cowspace still has less than 1 GiB available after resizing."
+    ok "Arch ISO cowspace has at least 1 GiB available."
+else
+    die "Arch ISO cowspace mount was not found at $COWSPACE; refusing to run pacman with an undersized live overlay."
+fi
+
 log "Updating the live package database and installing preflight tools."
 pacman -Syu --needed --noconfirm archlinux-keyring jq efibootmgr dosfstools e2fsprogs curl git rsync gawk libarchive arch-install-scripts util-linux coreutils openssl
 
