@@ -13,7 +13,7 @@ SECTOR_SIZE=512
 ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))
 ALIGN_SECTORS=$((1024 * 1024 / SECTOR_SIZE))
 
-printf '\nOliOS EFI partition creator 0.1.1\n'
+printf '\nOliOS EFI partition creator 0.1.2\n'
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 ok()  { printf '[OK] %s\n' "$*"; }
 log() { printf '[OliOS EFI] %s\n' "$*"; }
