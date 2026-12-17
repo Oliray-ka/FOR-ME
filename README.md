@@ -36,10 +36,11 @@ The preflight resolves and downloads the complete target package set (including 
 - Arch Linux x86_64 with KDE Plasma 6 on Wayland and KWin.
 - `linux-cachyos` EEVDF as the primary kernel, plus Arch `linux` as fallback. Only the signed CachyOS v3 kernel repository is added; the Arch package manager remains unchanged.
 - rEFInd with the pinned Glassy theme. The existing Windows EFI files are backed up where needed and retained; existing unrelated UEFI entries are preserved.
-- Caelestia KDE port, including its wallpaper pack, shell and lock-screen greeter, set up automatically at the first Plasma login. A compatible upstream prebuilt is preferred; a source build is the fallback and is limited to two jobs. It stays inside the existing Plasma/KWin session and does not install a Hyprland session.
+- Caelestia KDE port, including its wallpaper pack, shell, lock-screen greeter, KWin integration, on-screen keyboard service and Quick Share/Avahi setup, configured automatically at the first Plasma login. The pinned checkout can use the upstream prebuilt only when it matches the actual upstream release/main revision; otherwise it builds from source with at most two jobs. Its CAVA SDK is fetched only with a matching upstream SHA-256. It stays inside the existing Plasma/KWin session and does not install a Hyprland session.
 - Russian Mayonnaise application suite as a native pacman package.
 - Bottles Flatpak integration and `paru` AUR helper. No other AUR packages are installed automatically.
 - Flatpak and Flathub are configured by a retrying first-boot system service after D-Bus and network are available; that service then installs Bottles. It does not try to use Flatpak's system helper inside `arch-chroot`.
+- Caelestia input/Quick Share support uses `ydotool`, an access-controlled `uinput` udev rule, and Avahi. It does not install or enable a firewall service just to open a port.
 - PipeWire, NetworkManager+iwd, AMD Mesa/Vulkan stack, Intel microcode, fstrim and power-profiles-daemon.
 
 ZRAM is not enabled. Firefox is not installed. Thorium is currently withheld rather than installing the stale AUR binary recipe (M138) or an unverified download; a supported current Linux build can be added when upstream publishes one.
