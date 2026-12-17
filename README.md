@@ -29,7 +29,7 @@ To perform the complete package, network, CPU and EFI preflight without formatti
 curl -fL --retry 3 https://raw.githubusercontent.com/Oliray-ka/FOR-ME/main/install.sh -o /tmp/olios-install.sh && bash /tmp/olios-install.sh --dry-run
 ```
 
-The preflight resolves and downloads the complete target package set (including the signed CachyOS kernel) to the Arch live cache before the target partition is erased. The CachyOS key is then imported into the new system before its kernel package is installed.
+The preflight resolves and downloads the complete target package set (including the signed CachyOS kernel) and the pinned Thorium AppImage before the target partition is erased. The CachyOS key is then imported into the new system before its kernel package is installed.
 
 ## Included system
 
@@ -43,7 +43,7 @@ The preflight resolves and downloads the complete target package set (including 
 - Caelestia input/Quick Share support uses `ydotool`, an access-controlled `uinput` udev rule, and Avahi. It does not install or enable a firewall service just to open a port.
 - PipeWire, NetworkManager+iwd, AMD Mesa/Vulkan stack, Intel microcode, Bluetooth, CUPS printing, Avahi, fstrim and power-profiles-daemon.
 
-ZRAM is not enabled. Firefox is not installed. Thorium is currently withheld rather than installing the stale AUR binary recipe (M138) or an unverified download; a supported current Linux build can be added when upstream publishes one.
+ZRAM is not enabled and Firefox is not installed. Thorium M158.0.8127.41 AVX2 is preinstalled as an AppImage from collaborator `gz83`'s Linux beta release (not the stable release channel). Its exact SHA-256 is pinned and checked before any partition is formatted; `fuse2` provides the AppImage runtime. The stale AUR M138 package is not used.
 
 ## Account and password
 
