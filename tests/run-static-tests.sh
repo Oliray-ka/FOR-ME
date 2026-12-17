@@ -103,7 +103,7 @@ fi
 if grep -Eq 'nvidia|vulkan-intel|xf86-video-amdgpu|broadcom-wl' <<<"$PACKAGE_BLOCK"; then
     fail "Unrelated GPU/network driver package found"
 fi
-for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'telegram-desktop discord'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
+for required_package in     'linux-firmware-amdgpu linux-firmware-realtek'     'linux linux-headers mkinitcpio'     'telegram-desktop discord'     'python python-pip python-pipx python-virtualenv'     'fastfetch'     'breeze-cursors'     'mangohud lib32-mangohud'     'android-tools android-udev'     'platformio-core platformio-core-udev esptool arduino-cli avrdude openocd'     'usbutils picocom steam-devices sdl2 hidapi evtest libinput xkeyboard-config alsa-utils hwdata'; do
     grep -Fq "$required_package" <<<"$PACKAGE_BLOCK" || fail "Required OliOS tool/package group missing: $required_package"
 done
 KEY_LINE="$(grep -nF 'pacman-key --lsign-key "$CACHYOS_KEY"' "$INSTALLER" | head -n1 | cut -d: -f1)"
