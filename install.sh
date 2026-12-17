@@ -68,7 +68,7 @@ trap on_error ERR
 
 usage() {
     cat <<'HELP'
-OliOS 0.3.6 installer
+OliOS 0.3.7 installer
 
 Run from the official Arch Linux ISO, booted in UEFI mode.
 The dedicated EFI partition must already exist as /dev/nvme0n1p3 (512 MiB, FAT32).
