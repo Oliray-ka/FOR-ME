@@ -404,6 +404,9 @@ bsdtar -cf - -C "$PROVIDER_ROOT" .PKGINFO | zstd -q -T0 -19 -o "$PROVIDER_PKG" \
 command -v repo-add >/dev/null 2>&1 || die "repo-add is missing from the Arch ISO."
 repo-add --quiet "$PROVIDER_REPO/olios-local.db.tar.gz" "$PROVIDER_PKG" \
     || die "Could not index the local initramfs provider package."
+[[ -s "$PROVIDER_REPO/olios-local.db.tar.gz" ]] || die "repo-add did not create its database archive."
+ln -sfn "olios-local.db.tar.gz" "$PROVIDER_REPO/olios-local.db"
+[[ -r "$PROVIDER_REPO/olios-local.db" ]] || die "The local pacman database link is missing."
 printf "\n[olios-local]\nServer = file://%s\nSigLevel = Optional TrustAll\n" "$PROVIDER_REPO" >> /etc/pacman.conf
 pacman -Sy --noconfirm || die "Could not synchronize the local initramfs provider repository."
 bsdtar -xOf "$PROVIDER_PKG" .PKGINFO | grep -Fxq "provides = initramfs" \
