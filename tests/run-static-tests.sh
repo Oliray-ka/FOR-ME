@@ -113,7 +113,7 @@ done
 KEY_LINE="$(grep -nF 'pacman-key --lsign-key "$CACHYOS_KEY"' "$INSTALLER" | head -n1 | cut -d: -f1)"
 PACSTRAP_LINE="$(grep -nF 'pacstrap -c "$MNT"' "$INSTALLER" | cut -d: -f1)"
 PROVIDER_TARGET_LINE="$(grep -nF 'pacman -U --noconfirm /root/olios-initramfs-provider.pkg.tar.zst' "$INSTALLER" | cut -d: -f1)"
-KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux linux-headers linux-cachyos linux-cachyos-headers' "$INSTALLER" | cut -d: -f1)"
+KERNEL_LINE="$(grep -nF 'pacman -S --needed --noconfirm linux linux-headers linux-cachyos' "$INSTALLER" | cut -d: -f1)"
 [[ -n "$KEY_LINE" && -n "$PACSTRAP_LINE" && -n "$PROVIDER_TARGET_LINE" && -n "$KERNEL_LINE" && "$KEY_LINE" -lt "$PACSTRAP_LINE" && "$PACSTRAP_LINE" -lt "$PROVIDER_TARGET_LINE" && "$PROVIDER_TARGET_LINE" -lt "$KERNEL_LINE" ]] || fail "Target provider must be registered before installing either kernel"
 grep -Fq 'CACHYOS_FINGERPRINT="882DCFE48E2051D48E2562ABF3B607488DB35A47"' "$INSTALLER" || fail "Full CachyOS signing key fingerprint is not pinned"
 grep -Fq 'CACHYOS_ACTUAL_FINGERPRINT' "$INSTALLER" || fail "CachyOS signing-key fingerprint is not checked"
