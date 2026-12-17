@@ -36,7 +36,7 @@ print("[PASS] Python syntax for Mayonnaise localization tools")
 PY
 
 HELP_OUTPUT="$(bash "$ROOT/install.sh" --help)"
-grep -q 'OliOS 0.3.8 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
+grep -q 'OliOS 0.3.9 installer' <<<"$HELP_OUTPUT" || fail "Installer help did not run"
 pass "Installer help path works without root or hardware"
 
 INSTALLER="$ROOT/install.sh"
@@ -61,6 +61,7 @@ grep -Fq 'EXPECTED_MODEL="PSEJN512GA87EC0"' "$CREATOR" || fail "Standalone EFI c
 grep -Fq 'ESP_SECTORS=$((512 * 1024 * 1024 / SECTOR_SIZE))' "$CREATOR" || fail "Standalone EFI creator does not allocate 512 MiB"
 grep -Fq 'sfdisk --append "$DISK"' "$CREATOR" || fail "Standalone EFI creator does not create p3"
 grep -Fq 'mkfs.fat -F32 -n OLIOS "$ESP"' "$CREATOR" || fail "Standalone EFI creator does not format p3 as FAT32"
+grep -Fq 'is_mounted "$ESP" && die' "$CREATOR" || fail "Standalone EFI creator does not refuse to format a mounted p3"
 FS_RESIZE_LINE="$(grep -nF 'resize2fs "$ROOT_PART"' "$CREATOR" | cut -d: -f1)"
 PART_SHRINK_LINE="$(grep -nF 'sfdisk --partno 2 "$DISK"' "$CREATOR" | cut -d: -f1)"
 [[ -n "$FS_RESIZE_LINE" && -n "$PART_SHRINK_LINE" && "$FS_RESIZE_LINE" -lt "$PART_SHRINK_LINE" ]] || fail "ext4 must be resized before p2 partition boundary is moved"
