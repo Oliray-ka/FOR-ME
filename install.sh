@@ -484,7 +484,7 @@ Relogin=false
 EOF
 cat > /etc/sddm.conf.d/20-olios-cursor.conf <<'SDDM'
 [Theme]
-CursorTheme=breeze-dark
+CursorTheme=breeze_cursors
 CursorSize=24
 SDDM
 
