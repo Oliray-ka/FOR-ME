@@ -23,7 +23,7 @@ The new account gets a random password stored in its home directory with mode `0
 - Thorium M158.0.8127.41 is installed from collaborator `gz83`'s AVX2 AppImage release, not the notification-only tag in the primary `Alex313031/thorium` repository. The GitHub release asset SHA-256 is pinned as `370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615`; this is explicitly a beta build. `fuse2` is installed for the AppImage runtime.
 - Hardware drivers are limited to the RX 570 AMDGPU firmware, onboard Realtek firmware and Intel microcode. The kernel provides standard USB HID, Bluetooth, HDA audio and display support; generic mice/keyboards/gamepads do not need separate vendor driver packs.
 - Development tools include Python from Arch's rolling `python` package plus pip/pipx/virtualenv, Android Platform Tools, PlatformIO with ESP32 udev rules, esptool, Arduino CLI, AVRDUDE, OpenOCD and serial/USB diagnostics. ESP32 platform toolchains are downloaded by PlatformIO when a project needs them.
-- Breeze Dark cursors are configured for SDDM, Plasma and GTK. Fastfetch and MangoHud (including its 32-bit library) are preinstalled.
+- Breeze cursors are configured for SDDM, Plasma and GTK. Fastfetch and MangoHud (including its 32-bit library) are preinstalled.
 - `paru-bin` is built from a PKGBUILD matching the Arch AUR recipe for version 2.2.1, with the published x86_64 SHA-256. No additional AUR applications are installed.
 
 ## Verification status
