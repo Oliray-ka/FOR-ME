@@ -12,9 +12,6 @@ EXPECTED_USER="oliray"
 EXPECTED_TIMEZONE="Europe/Moscow"
 CACHYOS_KEY="F3B607488DB35A47"
 CACHYOS_REPO_BASE="https://mirror.cachyos.org/repo/x86_64_v3"
-THORIUM_VERSION="158.0.8127.41"
-THORIUM_URL="https://github.com/gz83/thorium/releases/download/M158.0.8127.41/Thorium_Browser_158.0.8127.41_AVX2.AppImage"
-THORIUM_SHA256="370d3e540569c0a3ef67a3e8a66f3f1a0625f77582c2efb25aa5180c66138615"
 ARDUINO_IDE_VERSION="2.3.11"
 ARDUINO_IDE_URL="https://github.com/arduino/arduino-ide/releases/download/2.3.11/arduino-ide_2.3.11_Linux_64bit.AppImage"
 ARDUINO_IDE_SHA256="f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"
@@ -352,14 +349,6 @@ pacman -Sp --print-format '%n' -- "${ALL_PACKAGES[@]}" > /tmp/olios-package-plan
 # can fill up long before the NVMe root partition does. pacstrap will download
 # directly into the target filesystem through a temporary bind mount below.
 
-log "Downloading the pinned Thorium AVX2 AppImage before formatting."
-THORIUM_STAGE="$WORK_DIR/Thorium.AppImage"
-curl -fL --retry 3 --connect-timeout 15 --max-time 900 "$THORIUM_URL" -o "$THORIUM_STAGE" || die "Could not download Thorium. No partition has been formatted."
-THORIUM_ACTUAL_SHA256="$(sha256sum "$THORIUM_STAGE" | awk '{print $1}')"
-[[ "$THORIUM_ACTUAL_SHA256" == "$THORIUM_SHA256" ]] || die "Thorium AppImage SHA-256 mismatch. No partition has been formatted."
-[[ "$(od -An -t x1 -N4 "$THORIUM_STAGE" | tr -d '[:space:]')" == "7f454c46" ]] || die "Thorium download is not an ELF AppImage."
-chmod 0755 "$THORIUM_STAGE"
-
 COMPONENT_SCRIPT="$WORK_DIR/install-components.sh"
 curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-from-live.sh" -o "$COMPONENT_SCRIPT" \
     || die "Could not fetch the OliOS component orchestrator. Nothing has been formatted."
@@ -371,7 +360,6 @@ printf '  Parent disk : %s (%s)\n' "$DISK" "$DISK_MODEL"
 printf '  Windows EFI : %s on %s (untouched)\n' "$WINDOWS_ESP" "$ESP_DISK"
 printf '  New OliOS EFI: %s (512 MiB, created and verified)\n' "${DISK}p3"
 printf '  Root FS     : ext4\n  Bootloader : GRUB + Breeze theme\n'
-printf '  Cachy kernel: EEVDF x86-64-v3 + Arch linux fallback\n  Thorium     : M%s AVX2 AppImage (SHA-256 verified)\n' "$THORIUM_VERSION"
 printf '  Disk table  : p2 is reduced only if free space after it is insufficient; p3 becomes OliOS EFI\n'
 printf '  Windows EFI : will not be formatted\n'
 
@@ -417,27 +405,6 @@ bsdtar -tf "$GRUB_PACKAGE" > "$WORK_DIR/grub-package-files.txt" || die "Could no
 bsdtar -tf "$BREEZE_GRUB_PACKAGE" > "$WORK_DIR/breeze-grub-package-files.txt" || die "Could not inspect Breeze GRUB package."
 grep -Fxq 'usr/bin/grub-install' "$WORK_DIR/grub-package-files.txt" || die "GRUB package is incomplete."
 grep -Fxq 'usr/share/grub/themes/breeze/theme.txt' "$WORK_DIR/breeze-grub-package-files.txt" || die "Breeze GRUB theme package is incomplete."
-
-log "Installing verified Thorium AppImage."
-install -d -m 0755 "$MNT/opt/thorium" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
-install -m 0755 "$THORIUM_STAGE" "$MNT/opt/thorium/Thorium.AppImage"
-ln -sfn /opt/thorium/Thorium.AppImage "$MNT/usr/local/bin/thorium"
-cat > "$MNT/usr/share/applications/thorium.desktop" <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=Thorium
-GenericName=Web Browser
-Comment=Thorium Chromium-based web browser
-Exec=/opt/thorium/Thorium.AppImage %U
-TryExec=/opt/thorium/Thorium.AppImage
-Icon=web-browser
-Terminal=false
-StartupNotify=true
-StartupWMClass=thorium-browser
-Categories=Network;WebBrowser;
-MimeType=text/html;application/xhtml+xml;application/xml;image/webp;x-scheme-handler/http;x-scheme-handler/https;
-DESKTOP
-chmod 0644 "$MNT/usr/share/applications/thorium.desktop"
 
 log "Installing official Arduino IDE 2 AppImage."
 install -d -m 0755 "$MNT/opt/arduino-ide" "$MNT/usr/share/applications" "$MNT/usr/local/bin"
@@ -721,7 +688,6 @@ TARGET_MOUNTED_BY_SCRIPT=0
 sync
 
 ok "OliOS $OLIOS_VERSION installation completed."
-printf '\nSystem     : OliOS\nUser       : %s\nRoot       : %s (ext4)\nEFI        : %s (new dedicated OliOS EFI, 512 MiB)\nWindows EFI: %s (untouched)\nBootloader : GRUB + Breeze\nKernel     : linux-cachyos EEVDF + Arch linux fallback\nThorium    : M%s AVX2 AppImage\nPassword   : ~/OLIOS-INITIAL-PASSWORD.txt (mode 0600)\nLog        : /var/log/olios-install.log\n' "$USERNAME" "$TARGET" "$ESP" "$WINDOWS_ESP" "$THORIUM_VERSION"
 printf '\n[OliOS] Rebooting into OliOS.\n'
 sync
 reboot
