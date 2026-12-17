@@ -1,4 +1,4 @@
-# OliOS 0.3.12
+# OliOS 0.3.13
 
 OliOS is a private Arch Linux installation profile for one desktop PC. This is **not** a general-purpose installer.
 
