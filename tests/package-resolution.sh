@@ -95,7 +95,7 @@ if (( ${#HAPP_DEPENDENCIES[@]} )); then
     mapfile -t HAPP_DEPENDENCIES < <(printf '%s\n' "${HAPP_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
 fi
 
-log "Resolving the exact package array from install.sh."
+log "Resolving the exact package array from install.sh; dracut is the initramfs provider in current Arch."
 mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$ROOT/install.sh" | sed '1d;$d' | tr '[:space:]' '\n' | sed '/^$/d')
 (( ${#PACKAGES[@]} > 0 )) || die "Could not extract PACKAGES array from install.sh."
 PACKAGES+=("${HAPP_DEPENDENCIES[@]}")
