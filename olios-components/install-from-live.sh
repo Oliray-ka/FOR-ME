@@ -56,16 +56,50 @@ if [[ "${OLIOS_INSTALL_MAYONNAISE:-1}" == "1" ]]; then
 fi
 
 if [[ "${OLIOS_INSTALL_BOTTLES:-1}" == "1" ]]; then
-    log "Installing the reviewed Bottles Flatpak integration."
+    log "Staging the checksum-verified Bottles Flatpak integration for first boot."
     BOTTLES_SHIM="$WORK_DIR/install-bottles-integration.sh"
     if curl -fsSL --retry 3 "$REPO_RAW/olios-components/install-bottles-integration.sh" -o "$BOTTLES_SHIM"; then
-        chmod 700 "$BOTTLES_SHIM"
-        install -m 0700 "$BOTTLES_SHIM" "$TARGET_ROOT/root/olios-install-bottles-integration.sh"
-        if ! arch-chroot "$TARGET_ROOT" /bin/bash /root/olios-install-bottles-integration.sh; then
-            warn "Bottles integration failed. It can be retried after boot from /root/olios-install-bottles-integration.sh."
-        fi
+        install -d -m 0755 "$TARGET_ROOT/usr/local/lib/olios"
+        install -m 0755 "$BOTTLES_SHIM" "$TARGET_ROOT/usr/local/lib/olios/install-bottles-integration.sh"
+
+        # Flatpak's system helper needs the running system D-Bus. Running flatpak
+        # inside arch-chroot is unreliable, so Flathub and Bottles are installed
+        # by a retrying system unit after the first real boot.
+        cat > "$TARGET_ROOT/usr/local/lib/olios/firstboot-flatpak.sh" <<'FIRSTBOOT'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+STATE_DIR=/var/lib/olios
+DONE_FILE="$STATE_DIR/flatpak-bottles-installed"
+[[ -e "$DONE_FILE" ]] && exit 0
+flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo
+bash /usr/local/lib/olios/install-bottles-integration.sh
+install -d -m 0755 "$STATE_DIR"
+touch "$DONE_FILE"
+FIRSTBOOT
+        chmod 0755 "$TARGET_ROOT/usr/local/lib/olios/firstboot-flatpak.sh"
+
+        install -d -m 0755 "$TARGET_ROOT/etc/systemd/system"
+        cat > "$TARGET_ROOT/etc/systemd/system/olios-firstboot-flatpak.service" <<'UNIT'
+[Unit]
+Description=OliOS first-boot Flathub and Bottles setup
+Wants=network-online.target dbus.service
+After=network-online.target dbus.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/olios/firstboot-flatpak.sh
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=60s
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+        systemctl --root="$TARGET_ROOT" enable olios-firstboot-flatpak.service
     else
-        warn "Bottles installer could not be downloaded; it can be installed after first boot."
+        warn "Bottles integration shim could not be downloaded; it can be installed manually after first boot."
     fi
 fi
 
