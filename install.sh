@@ -797,7 +797,7 @@ efibootmgr --bootorder "$NEW_BOOT_ORDER"
 
 printf 'OliOS initial password: %s\n\nChange it after first login with: passwd\n' "$INITIAL_PASSWORD" \
     > "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
-chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
+arch-chroot "$MNT" chown "$USERNAME:$USERNAME" "/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 chmod 0600 "$MNT/home/$USERNAME/OLIOS-INITIAL-PASSWORD.txt"
 unset INITIAL_PASSWORD INITIAL_PASSWORD_HASH
 
