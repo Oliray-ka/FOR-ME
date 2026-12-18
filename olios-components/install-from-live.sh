@@ -42,7 +42,7 @@ Exec=/usr/bin/bash /usr/local/lib/olios/caelestia-first-login.sh
 Terminal=false
 X-GNOME-Autostart-enabled=true
 DESKTOP
-    chown -R "$USERNAME:$USERNAME" "$TARGET_ROOT/home/$USERNAME/.config/autostart"
+    arch-chroot "$TARGET_ROOT" chown -R "$USERNAME:$USERNAME" "/home/$USERNAME/.config/autostart"
 else
     warn "Caelestia setup could not be staged; Plasma remains available."
     OPTIONAL_FAILED=1
